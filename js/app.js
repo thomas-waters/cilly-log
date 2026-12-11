@@ -447,6 +447,12 @@
     n.textContent = text;
     n.hidden = false;
   }
+  // Only takes down the notice if it still says what it said, so a later
+  // notice about something else is left alone.
+  function hideNotice(text){
+    var n = el('app-notice');
+    if (n.textContent === text) n.hidden = true;
+  }
 
   // ---------- overlays ----------
   // Every form opens over the page rather than further down it, so the shape
@@ -3829,9 +3835,11 @@
       ? 'One entry is saved on this phone and waiting to sync.'
       : n + ' entries are saved on this phone and waiting to sync.';
   }
-  window.addEventListener('online', flushOutbox);
+  window.addEventListener('online', function(){ flushOutbox(); if (loadFailed) loadData(); });
   document.addEventListener('visibilitychange', function(){
-    if (!document.hidden) flushOutbox();
+    if (document.hidden) return;
+    flushOutbox();
+    if (loadFailed) loadData();
   });
 
   async function persist(ops){
@@ -3918,6 +3926,10 @@
     ? window.CillyStore.supabase({ url: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey })
     : window.CillyStore.local();
   var started = false;
+  var loadFailed = false;
+  var loading = false;
+  var NOTICE_LOAD = 'Couldn\u2019t load the log. Check your connection \u2014 it will try again by itself.';
+  var NOTICE_NOT_FAMILY = 'This account isn\u2019t on the family list yet, so it can\u2019t see or add anything. Ask the log owner to add it.';
 
   if ('serviceWorker' in navigator){
     window.addEventListener('load', function(){
@@ -3950,25 +3962,57 @@
     // Anything still waiting to go up is re-applied over what arrives, so the
     // app shows what was logged rather than what the database knows so far.
     store.onChange(function(next){ state = next; applyOutbox(); renderAll(); });
-    store.load().then(function(loaded){
-      state = loaded;
-      applyOutbox();
-      renderAll();
-      renderOutbox();
-      flushOutbox();
-      restoreDrafts();
-      if (store.kind === 'local') showNotice('Saving on this device only for now. Shared sync between phones comes once the database is connected.');
-    }).catch(function(){
-      showNotice('Couldn\u2019t load the log. Check your connection and tap refresh.');
-    });
+    var firstLoad = true;
+    loadData = function(){
+      if (loading) return;
+      loading = true;
+      store.load().then(function(loaded){
+        loading = false;
+        loadFailed = false;
+        hideNotice(NOTICE_LOAD);
+        state = loaded;
+        applyOutbox();
+        renderAll();
+        renderOutbox();
+        flushOutbox();
+        if (firstLoad){
+          firstLoad = false;
+          restoreDrafts();
+          if (store.kind === 'local') showNotice('Saving on this device only for now. Shared sync between phones comes once the database is connected.');
+        }
+        checkAllowed();
+      }).catch(function(){
+        loading = false;
+        loadFailed = true;
+        showNotice(NOTICE_LOAD);
+        // Opening the app is often the moment the phone is still finding its
+        // connection, so try again shortly as well as when it comes back.
+        setTimeout(function(){ if (loadFailed) loadData(); }, 5000);
+      });
+    };
+    loadData();
     if (store.kind === 'supabase' && cfg.env !== 'live'){
       showNotice('Staging copy. Anything logged here is test data and never reaches the live log.');
     }
-    if (store.kind === 'supabase'){
-      store.isAllowed().then(function(ok){
-        if (!ok) showNotice('This account isn\u2019t on the family list yet, so it can\u2019t see or add anything. Ask the log owner to add it.');
-      });
-    }
+  }
+
+  // Asked after a load works, so it is asked with a live session. Only a
+  // definite "no" from the database says this account is not on the list; not
+  // being able to ask says nothing about it.
+  function checkAllowed(){
+    if (store.kind !== 'supabase') return;
+    store.isAllowed().then(function(ok){
+      if (ok === false) showNotice(NOTICE_NOT_FAMILY);
+      else if (ok === true) hideNotice(NOTICE_NOT_FAMILY);
+    });
+  }
+  var loadData = function(){};
+
+  function showApp(){
+    if (!started){ startApp(); return; }
+    el('auth-panel').hidden = true;
+    el('app').hidden = false;
+    if (loadFailed) loadData();
   }
 
   function showAuth(){
@@ -4000,8 +4044,15 @@
       await store.signOut();
       window.location.reload();
     });
-    store.onAuth(function(session){ if (session) startApp(); else showAuth(); });
-    store.getSession().then(function(session){ if (session) startApp(); else showAuth(); });
+    // The sign-in screen is only for being properly signed out. A session that
+    // could not be renewed because the phone had no signal yet comes through
+    // here as no session too, so only an actual sign-out shows the screen;
+    // the first decision is getSession's, which retries before giving up.
+    store.onAuth(function(session, event){
+      if (session) showApp();
+      else if (event === 'SIGNED_OUT') showAuth();
+    });
+    store.getSession().then(function(session){ if (session) showApp(); else showAuth(); });
   } else {
     startApp();
   }

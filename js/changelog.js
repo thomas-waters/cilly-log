@@ -25,6 +25,15 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.18.1',
+    date: '2026-12-11',
+    title: 'No more sign-in screen on opening',
+    notes: [
+      'Opening the app after a while could show the sign-in screen, or say the account was not on the family list, until you tapped refresh. You were never signed out: the phone just had not found its connection yet. It now waits for it and carries on by itself.',
+      'If the log cannot load, it tries again on its own a few seconds later and whenever the phone comes back online, so you do not need to tap refresh.'
+    ]
+  },
+  {
     version: '1.18.0',
     date: '2026-09-22',
     title: 'Snacks',

@@ -167,7 +167,42 @@
       return myEmail;
     }
 
+    // Supabase keeps the session in localStorage under sb-<project>-auth-token.
+    function hasStoredSession(){
+      try {
+        for (var i = 0; i < localStorage.length; i++){
+          var k = localStorage.key(i);
+          if (/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    // The access token lasts an hour, so opening the app after a while means
+    // swapping it for a new one first. On a phone that has just woken up the
+    // network is often not ready for that, and the swap fails: Supabase then
+    // reports no session even though the sign-in is still good and is kept.
+    // So a missing session with one still stored is tried again a few times
+    // before anyone is told they are signed out.
+    async function getSession(){
+      var delays = [0, 800, 2000, 4000];
+      for (var i = 0; i < delays.length; i++){
+        if (delays[i]) await new Promise(function(r){ setTimeout(r, delays[i]); });
+        var r = await client.auth.getSession();
+        var session = r.data ? r.data.session : null;
+        if (session) return session;
+        if (!hasStoredSession()) return null;
+        var fresh = await client.auth.refreshSession().catch(function(){ return {}; });
+        if (fresh && fresh.data && fresh.data.session) return fresh.data.session;
+        if (!hasStoredSession()) return null;
+      }
+      return null;
+    }
+
     async function load(){
+      // Without a session every query runs as anonymous and comes back empty
+      // rather than failing, which would show an empty log. Fail instead.
+      if (!(await getSession())) throw new Error('Not signed in');
       var results = await Promise.all([
         client.from('sleeps').select('*'),
         client.from('feeds').select('*'),
@@ -264,13 +299,16 @@
       load: load,
       apply: apply,
       onChange: function(cb){ listeners.push(cb); subscribe(); },
-      getSession: async function(){
-        var r = await client.auth.getSession();
-        return r.data ? r.data.session : null;
-      },
+      getSession: getSession,
+      hasStoredSession: hasStoredSession,
+      // true or false when the database answered, null when it could not be
+      // asked. A request sent without a live session goes out as anonymous and
+      // is told "no", which is not the same as this account not being allowed.
       isAllowed: async function(){
+        if (!(await getSession())) return null;
         var r = await client.rpc('is_family');
-        return !r.error && r.data === true;
+        if (r.error) return null;
+        return r.data === true;
       },
       onAuth: function(cb){
         client.auth.onAuthStateChange(function(event, session){ cb(session, event); });
