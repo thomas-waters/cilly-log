@@ -217,7 +217,7 @@
   }
   .wake-row{ display:flex; gap:14px; flex-wrap:wrap; }
   .wake-block{ flex:1; min-width:140px; display:flex; flex-direction:column; gap:2px; }
-  .wake-label{ font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
+  .wake-label{ font-size:0.76rem; font-weight:600; color:var(--ink-soft); }
   .wake-value{
     font-family:"JetBrains Mono", ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
@@ -485,6 +485,62 @@
   }
   .stat-label{ font-size:0.78rem; color:var(--ink-soft); }
 
+  /* The now card. One clock, large, and one button under the thumb. The
+     figure is mono with tabular numerals so the digits do not jiggle as the
+     minutes tick over, and it is the only thing on the home screen allowed to
+     be this size. */
+  .now-card{
+    display:flex; flex-direction:column; gap:2px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:20px;
+    padding:18px 20px 16px;
+    box-shadow:var(--shadow);
+  }
+  .now-card[data-asleep="true"]{
+    background:var(--accent-soft);
+    border-color:color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .now-state{
+    font-family:"Fraunces", Georgia, serif;
+    font-size:1.1rem; font-weight:600; color:var(--ink);
+  }
+  .now-time{
+    font-family:"JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric:tabular-nums;
+    font-size:3rem; font-weight:600; line-height:1.05;
+    /* A monospace space at 3rem is wide enough to read as a gap between two
+       numbers, so "2h 42m" is pulled back into one figure. */
+    letter-spacing:-0.02em; word-spacing:-0.22em;
+    color:var(--ink);
+  }
+  .now-card[data-asleep="true"] .now-time{ color:var(--accent); }
+  .now-since{ font-size:0.86rem; color:var(--ink-soft); }
+  .now-next{ margin:8px 0 0; font-size:0.86rem; line-height:1.45; color:var(--ink-soft); }
+  .now-action{ margin-top:14px; align-self:stretch; padding-block:13px; font-size:0.95rem; }
+
+  /* Today in figures rather than in grey prose inside the tiles. */
+  .today-row{ display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:4px; }
+  .today-cell{ display:flex; flex-direction:column; gap:1px; padding:2px 2px 0; min-width:0; }
+  .today-value{
+    font-family:"JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric:tabular-nums;
+    font-size:1.05rem; font-weight:600; color:var(--ink);
+  }
+  .today-label{ font-size:0.72rem; color:var(--ink-soft); }
+
+  /* The sections are a way through, not the content: smaller icons, one line
+     of detail, and the subtitle clipped rather than wrapped to three lines. */
+  .nav-compact .nav-tile{ padding:11px 14px; gap:11px; border-radius:14px; }
+  .nav-compact .nav-icon{ width:34px; height:34px; border-radius:10px; }
+  .nav-compact .nav-icon svg{ width:18px; height:18px; }
+  .nav-compact .nav-title{ font-size:0.95rem; }
+  .nav-compact .nav-sub{
+    font-size:0.76rem;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .nav-compact .nav-text{ min-width:0; }
+
   .panel-head{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
   .chart-range{ font-size:0.75rem; color:var(--ink-soft); flex:none; }
   .chart-wrap{ position:relative; }
@@ -549,8 +605,8 @@
   .set-section + .set-section{ border-top:1px solid var(--border); padding-top:14px; }
   .set-section-head{
     margin:0; font-family:inherit;
-    font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
-    color:var(--ink-soft);
+    font-size:0.82rem; font-weight:700;
+    color:var(--ink);
   }
   .set-section .form-hint + .field{ margin-top:-4px; }
   .field{ display:flex; flex-direction:column; gap:5px; }
@@ -654,7 +710,7 @@
   .day-group{ display:flex; flex-direction:column; gap:8px; }
   .day-head{
     display:flex; justify-content:space-between; gap:10px;
-    font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+    font-size:0.8rem; font-weight:600;
     color:var(--ink-soft);
     padding-inline:2px;
   }

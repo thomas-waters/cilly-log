@@ -918,7 +918,7 @@
     var sub = thisWeek.sleepPerDayMs
       ? fmtDur(thisWeek.sleepPerDayMs) + ' sleep a day over ' + periodName(summaryDays)
       : 'Nothing logged in ' + periodName(summaryDays);
-    if (thisWeek.feedsPerDay) sub += ' · ' + perDay(thisWeek.feedsPerDay) + ' feeds';
+    if (thisWeek.feedsPerDay) sub += ', ' + perDay(thisWeek.feedsPerDay).replace(' a day', '') + ' feeds a day';
     el('home-summary-sub').textContent = sub;
   }
 
@@ -2332,6 +2332,7 @@
     if (state.status.asleep) el('status-timer').textContent = fmtDur(Date.now() - new Date(state.status.since).getTime());
     applyNightMode();
     renderWakeCard();
+    renderNow();
     renderHomeSleepSub();
   }
 
@@ -2448,19 +2449,10 @@
     clearDraft('entry-form');
   }
 
-  el('toggle-btn').addEventListener('click', async function(){
+  el('toggle-btn').addEventListener('click', function(){
     if (readOnly) return;
-    if (state.status.asleep){
-      openWakeForm();
-      return;
-    }
-    // Start tracking right away so the phone can go down; the form that opens
-    // just adjusts the time and adds a note.
-    var op = { type: 'status', status: { asleep: true, since: new Date().toISOString(), settleNotes: '', putDown: '' } };
-    applyOps([op]);
-    renderAll();
-    openStartForm();
-    await persist([op]);
+    if (state.status.asleep){ openWakeForm(); return; }
+    markAsleep();
   });
 
   el('status-edit').addEventListener('click', function(ev){
@@ -3447,27 +3439,34 @@
     '</button>';
   }
 
+  // Last night's total: the night that belongs to yesterday evening, or to
+  // this one if it has already started.
+  function nightKeysEndingToday(){
+    var todayKey = dateKey(new Date());
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    var yKey = dateKey(y), totals = {};
+    state.entries.forEach(function(e){
+      if (!isNight(e)) return;
+      var k = nightKey(e);
+      totals[k] = (totals[k] || 0) + (entryEnd(e) - entryStart(e));
+    });
+    return totals[todayKey] || totals[yKey] || 0;
+  }
+
   function renderHomeSleepSub(){
     var todayKey = dateKey(new Date());
     var napMs = 0, napCount = 0;
     state.entries.forEach(function(e){
       if (!isNight(e) && e.date === todayKey){ napMs += entryEnd(e) - entryStart(e); napCount++; }
     });
+    // The card at the top of the screen says what he is doing now, so this
+    // says what the day has held: one fact, in one line, that still reads when
+    // it is truncated.
+    var nightKeyToday = nightKeysEndingToday();
     var sub;
-    if (state.status.asleep){
-      sub = 'Asleep since ' + fmtTime(new Date(state.status.since));
-    } else {
-      var last = lastWakeDate();
-      if (last){
-        sub = 'Awake ' + fmtDur(Date.now() - last.getTime());
-        var win = sleepWindow();
-        if (win && win.kind === 'night') sub += ' · settle them back when you can';
-        else if (win) sub += ' · ' + win.shortLabel + ' from ' + fmtTime(win.open);
-      } else {
-        sub = 'Nothing logged yet';
-      }
-    }
-    if (napCount) sub += ' · ' + plural(napCount, 'nap') + ' today (' + fmtDur(napMs) + ')';
+    if (nightKeyToday) sub = fmtDur(nightKeyToday) + ' last night';
+    else sub = 'No night logged yet';
+    if (napCount) sub += ', ' + plural(napCount, 'nap') + ' today';
     el('home-sleep-sub').textContent = sub;
   }
 
@@ -3696,9 +3695,110 @@
     }) }]);
   });
 
+
+  // ---------- the now card ----------
+  // The home screen opens on the question it is opened with: is he asleep, how
+  // long has it been, and what do I press. That is one clock and one button,
+  // and everything else on the screen is quieter than it. The old screen was
+  // six equal tiles and a tagline, which answered none of it.
+  function ageWords(){
+    var s = state.settings || {};
+    if (!s.dob) return '';
+    var months = ageMonths(s.dob, new Date());
+    if (months === null) return '';
+    if (months < 12) return plural(months, 'month') + ' old';
+    var years = Math.floor(months / 12), rest = months % 12;
+    if (!rest) return plural(years, 'year') + ' old';
+    return plural(years, 'year') + ', ' + plural(rest, 'month');
+  }
+
+  function renderNow(){
+    var asleep = !!state.status.asleep;
+    el('now-card').dataset.asleep = asleep ? 'true' : 'false';
+    var next = '';
+
+    if (asleep){
+      var since = new Date(state.status.since);
+      var who = personName(state.status);
+      el('now-state').textContent = 'Asleep';
+      el('now-time').textContent = fmtDur(Date.now() - since.getTime());
+      el('now-since').textContent = 'down at ' + fmtTime(since) + (who ? ', ' + who : '');
+      next = state.status.settleNotes || '';
+      el('now-action').textContent = 'Awake now';
+    } else {
+      var last = lastWakeDate();
+      el('now-state').textContent = 'Awake';
+      el('now-time').textContent = last ? fmtDur(Date.now() - last.getTime()) : '\u2014';
+      el('now-since').textContent = last ? 'since ' + fmtTime(last) : 'nothing logged yet';
+      // One line, not three facts joined by dots: at night there is no window
+      // to count down to, so it says the only thing worth saying.
+      var win = sleepWindow();
+      if (win && win.kind === 'night') next = 'Night time. Settle him back.';
+      else if (win && win.open) next = win.shortLabel.charAt(0).toUpperCase() +
+        win.shortLabel.slice(1) + ' from ' + fmtTime(win.open) + '.';
+      el('now-action').textContent = 'Just went down';
+    }
+
+    el('now-next').textContent = next;
+    el('now-next').hidden = !next;
+    el('home-age').textContent = ageWords();
+  }
+
+  // Today in four figures, which is what the tiles used to bury in grey prose.
+  function renderTodayRow(){
+    var key = dateKey(new Date());
+    var napMs = 0, naps = 0, ml = 0, feeds = 0, meals = 0, snacks = 0;
+    state.entries.forEach(function(e){
+      if (isNight(e) || e.date !== key) return;
+      napMs += entryEnd(e) - entryStart(e); naps++;
+    });
+    state.feeds.forEach(function(f){ if (f.date === key){ feeds++; ml += Number(f.amountMl || 0); } });
+    state.solids.forEach(function(s){
+      if (s.date !== key) return;
+      if (isSnack(s)) snacks++; else meals++;
+    });
+
+    var cells = [
+      { value: naps ? fmtDur(napMs) : '\u2014', label: naps ? plural(naps, 'nap') : 'no naps yet' },
+      { value: ml ? ml + 'ml' : (feeds || '\u2014'), label: ml ? plural(feeds, 'feed') : (feeds ? plural(feeds, 'feed') : 'no feeds yet') },
+      { value: meals || '\u2014', label: meals === 1 ? 'meal' : 'meals' }
+    ];
+    if (FEATURES.snacks) cells.push({ value: snacks || '\u2014', label: snacks === 1 ? 'snack' : 'snacks' });
+
+    el('today-row').innerHTML = cells.map(function(c){
+      return '<div class="today-cell"><span class="today-value">' + escapeHtml(String(c.value)) +
+        '</span><span class="today-label">' + escapeHtml(c.label) + '</span></div>';
+    }).join('');
+  }
+
+  // Marking him asleep saves straight away so the phone can go down; the form
+  // that follows only adjusts the time and adds a note. The form lives in the
+  // Sleep view, so pressing this from home has to go there first - an overlay
+  // inside a hidden view is a blank screen.
+  async function markAsleep(){
+    var op = { type: 'status', status: { asleep: true, since: new Date().toISOString(), settleNotes: '', putDown: '' } };
+    applyOps([op]);
+    renderAll();
+    if (el('app').dataset.view !== 'sleep') goTo('sleep');
+    openStartForm();
+    await persist([op]);
+  }
+
+  el('now-action').addEventListener('click', function(){
+    if (readOnly) return;
+    if (state.status.asleep){
+      if (el('app').dataset.view !== 'sleep') goTo('sleep');
+      openWakeForm();
+      return;
+    }
+    markAsleep();
+  });
+
   function renderHome(){
     var todayKey = dateKey(new Date());
 
+    renderNow();
+    renderTodayRow();
     renderHomeSleepSub();
 
     var ml = 0, feedCount = 0;
@@ -3713,7 +3813,7 @@
     if (meals.length){
       var latest = meals.slice().sort(function(a, b){ return atDate(b) - atDate(a); })[0];
       var foods = (latest.foods || []).slice(0, 3).join(', ');
-      el('home-solids-sub').textContent = plural(meals.length, 'meal') + ' today' + (foods ? ' · ' + foods : '');
+      el('home-solids-sub').textContent = plural(meals.length, 'meal') + ' today' + (foods ? ', last was ' + foods.toLowerCase() : '');
     } else {
       el('home-solids-sub').textContent = 'No solids logged today';
     }
@@ -3724,7 +3824,7 @@
         var lastSnack = snacksToday.slice().sort(function(a, b){ return atDate(b) - atDate(a); })[0];
         var snackFoods = (lastSnack.foods || []).slice(0, 3).join(', ');
         el('home-snacks-sub').textContent = plural(snacksToday.length, 'snack') + ' today' +
-          (snackFoods ? ' · ' + snackFoods : '');
+          (snackFoods ? ', last was ' + snackFoods.toLowerCase() : '');
       } else {
         el('home-snacks-sub').textContent = 'Nothing logged today';
       }

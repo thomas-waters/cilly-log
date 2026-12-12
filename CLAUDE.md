@@ -91,6 +91,17 @@ It holds real family records: treat the live data with care.
   share one set of food chips through `foodForm` and `draftFoods`, so a
   re-render must pass its own form to `renderFoodHelpers` rather than letting
   it guess.
+- **The home screen has a hierarchy, and it is not six equal tiles.** The now
+  card (`renderNow`) owns the live state: one state word, one big mono clock,
+  one line of context and the single action that changes it. The four figures
+  under it are today; the section tiles are a way through, kept to one
+  truncated line each, and nothing on that screen may be as loud as the clock.
+  Put a new figure in the today row or in a tile's line, not in a seventh tile.
+- **One path marks him asleep.** `markAsleep` is it, for both the now card and
+  the Sleep page card: it saves first so the phone can go down, then opens the
+  note form. Acting from home has to `goTo('sleep')` before opening that form,
+  because the entry overlay lives inside the Sleep view and an overlay in a
+  hidden view is a blank screen.
 - Every page has the same shape: a card at the top opens a form in an overlay
   (`openOverlay` / `closeOverlay`), and saving shows a toast and closes it.
   Each overlay lives inside its own view, so only the current view's can be on
@@ -266,7 +277,10 @@ trips them never reaches the live site. Run them locally before committing.
 - Tokens on `:root` define the palette; each section (`.view-sleep`,
   `.view-milk`, `.view-solids`) overrides `--accent`. Both light and dark
   themes must keep working.
-- Copy is written for a tired parent: short, concrete, no jargon.
+- Copy is written for a tired parent: short, concrete, no jargon. One fact per
+  line: do not staple unrelated facts together with middots, and keep labels in
+  sentence case. Capitals are for the small badges only (MUM, NIGHT, DOWN) and
+  for table column heads, where they are doing a different job.
 - Nothing may reach past the width of the phone. Anything positioned in
   script — the chart tooltip is the one so far — is clamped inside its
   container rather than centred blindly on what it points at, or the page

@@ -25,6 +25,17 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.19.0',
+    date: '2026-12-12',
+    title: 'The home screen answers the question you opened it with',
+    notes: [
+      'It opens on whether he is asleep or awake and how long it has been, in one figure big enough to read in the dark, with the button to change it underneath. Marking him down or awake no longer means finding the Sleep page first.',
+      'Under it, today in four figures: naps, milk, meals and snacks. The six sections are still there, quieter, one line each.',
+      'The labels that used to shout in capitals \u2014 AWAKE, NIGHT SO FAR, TODAY \u2014 are in sentence case, and the tiles say one thing in a sentence rather than three joined by dots.',
+      'The header says how old he is instead of what the app is for.'
+    ]
+  },
+  {
     version: '1.18.1',
     date: '2026-12-11',
     title: 'No more sign-in screen on opening',
