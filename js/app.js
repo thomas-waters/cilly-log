@@ -3740,7 +3740,7 @@
       el('now-time').textContent = fmtDur(Date.now() - since.getTime());
       el('now-since').textContent = 'down at ' + fmtTime(since) + (who ? ', ' + who : '');
       next = state.status.settleNotes || '';
-      el('now-action').textContent = 'Awake now';
+      el('now-action').textContent = 'Just woke up';
     } else {
       var last = lastWakeDate();
       el('now-state').textContent = 'Awake';

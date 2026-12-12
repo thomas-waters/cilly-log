@@ -25,6 +25,14 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.20.1',
+    date: '2026-12-12',
+    title: 'The button on the home screen says what it does',
+    notes: [
+      'While he is asleep it said "Awake now", right beside the word Asleep, so it read as a second opinion on how he was rather than the thing that happens when you press it. It now says "Just woke up", which is also what the form it opens is called.'
+    ]
+  },
+  {
     version: '1.20.0',
     date: '2026-12-12',
     title: 'His first year',
