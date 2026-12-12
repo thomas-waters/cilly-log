@@ -26,7 +26,7 @@
       node.hidden = !FEATURES.snacks;
     });
   }
-  var VIEWS = ['home', 'sleep', 'milk', 'solids', 'snacks', 'meds', 'summary', 'report'];
+  var VIEWS = ['home', 'sleep', 'milk', 'solids', 'snacks', 'meds', 'summary', 'report', 'year'];
   var DRAFT_KEY = 'cilly.draft', VIEW_KEY = 'cilly.view';
   var DRAFT_MAX_AGE = 30 * 60000;
   var FORM_FIELDS = {
@@ -587,6 +587,7 @@
   function viewAllowed(v){
     if (v === 'meds') return !!FEATURES.medicine;
     if (v === 'snacks') return !!FEATURES.snacks;
+    if (v === 'year') return !!(state.settings || {}).dob;
     return VIEWS.indexOf(v) >= 0;
   }
   function restoreView(){
@@ -908,6 +909,7 @@
       summaryTile('Meals a day', thisWeek.mealsPerDay ? Math.round(thisWeek.mealsPerDay * 10) / 10 : '—', thisWeek.mealsPerDay, lastWeek.mealsPerDay, meals, thisWeek.mealsDays);
 
     renderDayBands();
+    el('year-btn').hidden = !(state.settings || {}).dob;
     renderDayTable();
     renderNorms();
     renderMonth();
@@ -1279,12 +1281,17 @@
     return d.getTime();
   }
 
-  function renderDayBands(){
-    var keys = dayKeysEndingToday(0, summaryDays).slice().reverse(); // oldest at the top
+  function renderDayBands(opts){
+    opts = opts || {};
+    var chartId = opts.chart || 'band-chart';
+    var ownsMeta = chartId === 'band-chart';
+    var keys = opts.keys || dayKeysEndingToday(0, summaryDays).slice().reverse(); // oldest at the top
     var rows = keys.length;
     // Seven days can afford a fat row; twelve weeks has to thin down to fit on
     // a screen at all, and still reads, because it is the shape that matters.
-    var rowH = Math.max(4, Math.min(17, Math.round(340 / rows)));
+    // A whole year goes thinner still and becomes a texture, which is the
+    // point of it.
+    var rowH = opts.rowH || Math.max(4, Math.min(17, Math.round(340 / rows)));
     var gap = rowH > 8 ? 2 : 1;
     var plotW = BAND_W - BAND_LEFT - BAND_RIGHT;
     var perMin = plotW / BAND_MINUTES;
@@ -1314,7 +1321,14 @@
       // Twelve weeks of rows are thinner than the text, so at that height the
       // dates thin out to one a week and the rows in between are read off the
       // one above.
-      if (rowH >= 9 || i % 7 === 0){
+      if (opts.monthly){
+        // One label a month: a year of dates would be unreadable, and the
+        // months are what you are looking for anyway.
+        if (key.slice(-2) === '01'){
+          body += '<text class="band-label" x="' + (BAND_LEFT - 5) + '" y="' + (top + rowH / 2) + '">' +
+            escapeHtml(new Date(from).toLocaleDateString(undefined, { month: 'short' })) + '</text>';
+        }
+      } else if (rowH >= 9 || i % 7 === 0){
         var label = new Date(from).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
         body += '<text class="band-label" x="' + (BAND_LEFT - 5) + '" y="' + (top + rowH / 2) + '">' + escapeHtml(label) + '</text>';
       }
@@ -1332,10 +1346,12 @@
       ticks += '<text class="band-tick" x="' + round1(x) + '" y="' + (height - 4) + '">' + fmtClock((nightEnd + m) % 1440) + '</text>';
     }
 
-    el('band-chart').setAttribute('viewBox', '0 0 ' + BAND_W + ' ' + height);
-    el('band-chart').innerHTML = ticks + body;
-    el('band-empty').hidden = anyData;
-    el('band-range').textContent = summaryDays === 7 ? 'Last 7 days' : 'Last ' + (summaryDays / 7) + ' weeks';
+    el(chartId).setAttribute('viewBox', '0 0 ' + BAND_W + ' ' + height);
+    el(chartId).innerHTML = ticks + body;
+    if (ownsMeta){
+      el('band-empty').hidden = anyData;
+      el('band-range').textContent = summaryDays === 7 ? 'Last 7 days' : 'Last ' + (summaryDays / 7) + ' weeks';
+    }
   }
   function round1(n){ return Math.round(n * 10) / 10; }
 
@@ -3855,6 +3871,220 @@
       '<span class="empty-icon">&#127772;</span><p>Nothing logged yet.<br>Pick a section above to get started.</p>'
     );
   }
+
+
+  // ======================================================
+  // HIS FIRST YEAR
+  // ======================================================
+  // Every other screen in this app is an instrument. This one is a keepsake,
+  // and it is built differently on purpose: the serif at display size, prose
+  // instead of figure-and-label pairs, dated moments instead of averages, and
+  // no cards. Averages are what you check on a Tuesday; what you keep is the
+  // night he first slept through and the order he met his food.
+  //
+  // It tells the truth about its own gaps. The log does not go back to the
+  // birth, so the page says when it starts rather than implying a year of it.
+  function yearSpan(){
+    var dob = (state.settings || {}).dob;
+    if (!dob) return null;
+    var parts = dob.split('-').map(Number);
+    var born = new Date(parts[0], parts[1] - 1, parts[2]);
+    var birthday = new Date(parts[0] + 1, parts[1] - 1, parts[2]);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    return { born: born, birthday: birthday, end: birthday < today ? birthday : today,
+             complete: birthday <= today };
+  }
+
+  function yearStory(){
+    var span = yearSpan();
+    if (!span) return null;
+    var fromKey = dateKey(span.born), toKey = dateKey(span.end);
+    function inYear(rec){ return rec.date >= fromKey && rec.date <= toKey; }
+
+    var sleeps = state.entries.filter(inYear);
+    var feeds = state.feeds.filter(inYear);
+    var solids = state.solids.filter(inYear);
+
+    var sleepMs = 0, napCount = 0, longest = null, nights = {};
+    sleeps.forEach(function(e){
+      var ms = entryEnd(e) - entryStart(e);
+      sleepMs += ms;
+      if (!longest || ms > (entryEnd(longest) - entryStart(longest))) longest = e;
+      if (isNight(e)){
+        var k = nightKey(e);
+        var n = nights[k] || (nights[k] = { count: 0, ms: 0 });
+        n.count++; n.ms += ms;
+      } else napCount++;
+    });
+
+    // The first night he went down and stayed down: one unbroken stretch of
+    // eight hours or more, with nothing logged in between.
+    var sleptThrough = null;
+    Object.keys(nights).sort().forEach(function(k){
+      if (sleptThrough) return;
+      if (nights[k].count === 1 && nights[k].ms >= 8 * 3600000) sleptThrough = { key: k, ms: nights[k].ms };
+    });
+
+    var ml = 0;
+    feeds.forEach(function(f){ ml += Number(f.amountMl || 0); });
+
+    var firstFoods = foodHistory().filter(function(r){ return dateKey(r.first) <= toKey; })
+      .sort(function(a, b){ return a.first - b.first; });
+
+    // Days with anything at all on them, which is what the page can speak for.
+    var days = {};
+    sleeps.forEach(function(r){ days[r.date] = true; });
+    feeds.forEach(function(r){ days[r.date] = true; });
+    solids.forEach(function(r){ days[r.date] = true; });
+    var dayKeys = Object.keys(days).sort();
+
+    var byPerson = {};
+    [sleeps, feeds, solids, state.meds.filter(inYear)].forEach(function(list){
+      list.forEach(function(r){
+        var name = personName(r);
+        if (name) byPerson[name] = (byPerson[name] || 0) + 1;
+      });
+    });
+
+    return {
+      span: span,
+      sleepMs: sleepMs, sleeps: sleeps.length, naps: napCount,
+      nights: Object.keys(nights).length,
+      longest: longest, sleptThrough: sleptThrough,
+      feeds: feeds.length, ml: ml,
+      meals: mealsOnly(solids).length, snacks: snacksOnly(solids).length,
+      foods: firstFoods,
+      markers: (state.markers || []).filter(function(m){ return m.from <= toKey && (m.to || m.from) >= fromKey; })
+        .sort(function(a, b){ return a.from < b.from ? -1 : 1; }),
+      people: byPerson,
+      dayKeys: dayKeys
+    };
+  }
+
+  function longDay(key){
+    var parts = String(key).split('-').map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2])
+      .toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function roundHours(ms){ return Math.round(ms / 3600000); }
+  function thousands(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  function yearMoment(figure, line){
+    return '<section class="year-moment"><p class="year-figure">' + figure + '</p>' +
+      '<p class="year-line">' + line + '</p></section>';
+  }
+
+  function renderYear(){
+    var y = yearStory();
+    if (!y) return;
+    var span = y.span;
+    var out = '';
+
+    var title = span.complete ? 'His first year' : 'His first year so far';
+    out += '<header class="year-head">' +
+      '<h1>' + title + '</h1>' +
+      '<p class="year-dates">' + span.born.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) +
+        ' to ' + span.birthday.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '</p>' +
+      '</header>';
+
+    if (!y.dayKeys.length){
+      out += '<p class="year-line">Nothing is logged in this stretch yet.</p>';
+      el('year-body').innerHTML = out;
+      return;
+    }
+
+    // What the log can and cannot speak for, said plainly and once.
+    var first = y.dayKeys[0];
+    var names = Object.keys(y.people);
+    var kept = names.length === 2 ? names[0] + ' and ' + names[1] : (names[0] || 'you');
+    out += '<p class="year-opening">Written down by ' + escapeHtml(kept) + ' on ' +
+      plural(y.dayKeys.length, 'day') + ', starting ' + longDay(first) + '. ' +
+      'Everything before that is in your heads rather than in here.</p>';
+
+    out += '<section class="year-chart">' +
+      '<h2>The shape of it</h2>' +
+      '<svg class="chart-svg band-svg" id="year-chart" viewBox="0 0 336 200" role="img" aria-label="Every logged day, drawn against the clock"></svg>' +
+      '<p class="year-note">One line a day, from the first morning logged to this one. Each runs from one morning to the next, so the nights sit on the right and grow as he does.</p>' +
+      '</section>';
+
+    out += yearMoment(thousands(roundHours(y.sleepMs)) + ' hours',
+      'asleep, across ' + thousands(y.sleeps) + ' sleeps \u2014 ' + thousands(y.nights) +
+      ' nights and ' + thousands(y.naps) + ' naps.');
+
+    if (y.longest){
+      var ms = entryEnd(y.longest) - entryStart(y.longest);
+      out += yearMoment(fmtDur(ms),
+        'his longest sleep, on ' + longDay(y.longest.date) + ', from ' +
+        fmtTime(entryStart(y.longest)) + ' to ' + fmtTime(entryEnd(y.longest)) + '.');
+    }
+
+    if (y.sleptThrough){
+      // If it is the earliest night in the log, it is the first one recorded,
+      // not the first one that happened. Say which.
+      var firstNight = null;
+      y.dayKeys.forEach(function(k){ if (!firstNight && dayTotals(k).night) firstNight = k; });
+      var earliest = y.sleptThrough.key === firstNight;
+      out += yearMoment(longDay(y.sleptThrough.key).replace(/^(\w+) /, ''),
+        (earliest
+          ? 'the first night in the log, and he went down and stayed down \u2014 '
+          : 'the first night he went down and stayed down \u2014 ') +
+        fmtDur(y.sleptThrough.ms) + ', with nothing logged in between.');
+    }
+
+    if (y.feeds){
+      out += yearMoment(thousands(y.feeds) + ' feeds',
+        y.ml ? 'and ' + thousands(y.ml / 1000) + ' litres of milk measured into bottles.'
+             : 'at the breast and the bottle.');
+    }
+
+    if (y.meals || y.snacks){
+      out += yearMoment(thousands(y.meals) + ' meals',
+        (y.snacks ? 'and ' + thousands(y.snacks) + ' snacks, ' : '') +
+        'from the first spoon to feeding himself.');
+    }
+
+    if (y.foods.length){
+      var firstTen = y.foods.slice(0, 10);
+      out += '<section class="year-foods"><h2>What he met, in order</h2><ol class="year-food-list">' +
+        firstTen.map(function(r){
+          return '<li><span class="year-food-name">' + escapeHtml(r.name) + '</span>' +
+            '<span class="year-food-when">' + escapeHtml(longDay(dateKey(r.first)).replace(/^\w+ /, '')) + '</span></li>';
+        }).join('') + '</ol>' +
+        (y.foods.length > firstTen.length
+          ? '<p class="year-note">And ' + (y.foods.length - firstTen.length) + ' more since.</p>'
+          : '') +
+        '</section>';
+    }
+
+    if (y.markers.length){
+      out += '<section class="year-markers"><h2>What was going on</h2><ul class="year-marker-list">' +
+        y.markers.map(function(m){
+          return '<li><span class="year-marker-when">' + escapeHtml(markerSpan(m)) + '</span>' +
+            '<span class="year-marker-what">' + escapeHtml(markerText(m)) + '</span></li>';
+        }).join('') + '</ul></section>';
+    }
+
+    if (names.length > 1){
+      var counts = names.map(function(n){ return escapeHtml(n) + ' ' + thousands(y.people[n]); });
+      out += '<section class="year-keepers"><h2>Who wrote it down</h2>' +
+        '<p class="year-line">' + counts.join(', ') + '. ' +
+        'Somebody reached for a phone ' + thousands(names.reduce(function(a, n){ return a + y.people[n]; }, 0)) +
+        ' times this year, most of them one-handed.</p></section>';
+    }
+
+    el('year-body').innerHTML = out;
+
+    // The chart only exists once the article above is in the document.
+    renderDayBands({
+      chart: 'year-chart',
+      keys: y.dayKeys.slice(),
+      rowH: y.dayKeys.length > 120 ? 3 : undefined,
+      monthly: y.dayKeys.length > 60
+    });
+  }
+
+  el('year-btn').addEventListener('click', function(){ goTo('year'); renderYear(); });
+  el('year-print').addEventListener('click', function(){ window.print(); });
 
   // ======================================================
   // PERSIST

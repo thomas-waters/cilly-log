@@ -156,7 +156,8 @@
   #app[data-view="solids"] .view-solids,
   #app[data-view="snacks"] .view-snacks,
   #app[data-view="summary"] .view-summary,
-  #app[data-view="report"] .view-report{ display:flex; }
+  #app[data-view="report"] .view-report,
+  #app[data-view="year"] .view-year{ display:flex; }
   body[data-view="sleep"]{ background:var(--bg-sleep); }
   body[data-view="milk"]{ background:var(--bg-milk); }
   body[data-view="solids"]{ background:var(--bg-solids); }
@@ -540,6 +541,67 @@
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   .nav-compact .nav-text{ min-width:0; }
+
+  /* His first year. The rest of the app is an instrument and reads like one:
+     mono figures, grey labels, cards. This is the one page that is kept rather
+     than checked, so it is set as a page - the serif doing real work at
+     display size, prose carrying the numbers, rules instead of boxes, and no
+     monospace anywhere. */
+  .year{ display:flex; flex-direction:column; gap:30px; }
+  .year-head{ display:flex; flex-direction:column; gap:6px; }
+  .year-head h1{
+    margin:0;
+    font-family:"Fraunces", Georgia, serif;
+    font-size:2.6rem; font-weight:600; line-height:1.05;
+    letter-spacing:-0.015em;
+  }
+  .year-dates{ margin:0; font-size:0.9rem; color:var(--ink-soft); }
+  .year-opening{
+    margin:0;
+    font-size:1rem; line-height:1.65; color:var(--ink-soft);
+    max-width:34em;
+  }
+  .year h2{
+    margin:0 0 10px;
+    font-family:"Fraunces", Georgia, serif;
+    font-size:1.15rem; font-weight:600;
+  }
+  .year-chart, .year-foods, .year-markers, .year-keepers{
+    border-top:1px solid var(--border);
+    padding-top:22px;
+  }
+  .year-note{ margin:10px 0 0; font-size:0.82rem; line-height:1.55; color:var(--ink-soft); max-width:34em; }
+
+  /* One claim at a time: the figure, then the sentence that explains it. */
+  .year-moment{ border-top:1px solid var(--border); padding-top:22px; }
+  .year-figure{
+    margin:0;
+    font-family:"Fraunces", Georgia, serif;
+    font-size:2.1rem; font-weight:600; line-height:1.1;
+    letter-spacing:-0.01em;
+  }
+  .year-line{ margin:6px 0 0; font-size:1rem; line-height:1.6; color:var(--ink-soft); max-width:34em; }
+
+  /* Numbered because it genuinely is a sequence: the order he met his food. */
+  .year-food-list{ margin:0; padding:0; list-style:none; counter-reset:food; }
+  .year-food-list li{
+    display:flex; align-items:baseline; gap:10px;
+    padding:8px 0; border-bottom:1px solid var(--border);
+    counter-increment:food;
+  }
+  .year-food-list li::before{
+    content:counter(food);
+    font-family:"Fraunces", Georgia, serif;
+    font-size:0.85rem; color:var(--ink-soft);
+    min-width:1.4em;
+  }
+  .year-food-name{ flex:1; font-size:1rem; }
+  .year-food-when{ font-size:0.8rem; color:var(--ink-soft); white-space:nowrap; }
+
+  .year-marker-list{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px; }
+  .year-marker-list li{ display:flex; flex-direction:column; gap:1px; }
+  .year-marker-when{ font-size:0.8rem; color:var(--ink-soft); }
+  .year-marker-what{ font-size:1rem; }
 
   .panel-head{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
   .chart-range{ font-size:0.75rem; color:var(--ink-soft); flex:none; }
@@ -1091,7 +1153,8 @@
     .head-btn, .nav-list, .no-print, .toast, .notice, .foot, .overlay{ display:none !important; }
     #app .view{ display:none !important; }
     #app[data-view="summary"] .view-summary,
-    #app[data-view="report"] .view-report{ display:flex !important; }
+    #app[data-view="report"] .view-report,
+    #app[data-view="year"] .view-year{ display:flex !important; }
     #auth-panel{ display:none !important; }
     .print-only{ display:block; font-size:0.85rem; color:var(--ink-soft); margin:0; }
     /* Paper has no tabs. Whichever one is open, the printout is the whole of

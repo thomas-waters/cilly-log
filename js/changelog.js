@@ -25,6 +25,16 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.20.0',
+    date: '2026-12-12',
+    title: 'His first year',
+    notes: [
+      'Insights \u2192 Share has His first year: the whole log read back as a page rather than a table. Every logged day drawn against the clock in one picture, his longest sleep and the day it happened, the night he went down and stayed down, the order he met his food, what was going on when weeks were hard, and how many times each of you reached for a phone.',
+      'It says plainly which day the log starts on, because the months before that are not in it.',
+      'It prints, for anyone who would rather have it on paper.'
+    ]
+  },
+  {
     version: '1.19.0',
     date: '2026-12-12',
     title: 'The home screen answers the question you opened it with',

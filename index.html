@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#5B54D6">
   <title>Cilly Log</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=20261212-2217">
+  <link rel="stylesheet" href="css/app.css?v=20261212-2228">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -812,6 +812,25 @@
     <section class="log" id="meds-log"></section>
   </section>
 
+  <!-- ================= HIS FIRST YEAR =================
+       A keepsake rather than an instrument: the serif at display size, prose
+       instead of figure-and-label pairs, and no cards. -->
+  <section class="view view-year" aria-label="His first year">
+    <header class="page-head no-print">
+      <button class="head-btn" type="button" data-nav="summary" aria-label="Back to Insights">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="head-text">
+        <h1>His first year</h1>
+        <p class="tagline">The whole log, read back.</p>
+      </div>
+      <button class="head-btn" type="button" id="year-print" aria-label="Print or save as PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M6 9V3h12v6"/><path d="M6 18H4v-6h16v6h-2"/><path d="M8 14h8v7H8z"/></svg>
+      </button>
+    </header>
+    <article class="year" id="year-body"></article>
+  </section>
+
   <!-- ================= SLEEP CONSULTANT LOG ================= -->
   <section class="view view-report" aria-label="Sleep consultant log">
     <header class="page-head no-print">
@@ -1004,6 +1023,10 @@
       <div class="form-actions">
         <button type="button" class="btn ghost" id="report-btn">Sleep consultant log</button>
       </div>
+      <p class="form-hint">His first year reads the whole log back as a page rather than a table: the shape of every day, his longest sleep, the night he first slept through, and the order he met his food.</p>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" id="year-btn" hidden>His first year</button>
+      </div>
     </section>
     </div>
 
@@ -1129,11 +1152,11 @@
 
 <div class="toast" id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="js/config.js?v=20261212-2217"></script>
-<script src="js/store.js?v=20261212-2217"></script>
-<script src="js/docx.js?v=20261212-2217"></script>
-<script src="js/changelog.js?v=20261212-2217"></script>
-<script src="js/sleep-model.js?v=20261212-2217"></script>
-<script src="js/app.js?v=20261212-2217"></script>
+<script src="js/config.js?v=20261212-2228"></script>
+<script src="js/store.js?v=20261212-2228"></script>
+<script src="js/docx.js?v=20261212-2228"></script>
+<script src="js/changelog.js?v=20261212-2228"></script>
+<script src="js/sleep-model.js?v=20261212-2228"></script>
+<script src="js/app.js?v=20261212-2228"></script>
 </body>
 </html>

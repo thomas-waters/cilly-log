@@ -161,6 +161,16 @@ It holds real family records: treat the live data with care.
   `--ok-soft`, defined in all four palettes; the grid is also the one thing
   that keeps its colours in print, where the rest of the page goes grey.
 
+- **His first year** (`view-year`, `renderYear`) is the one page that is kept
+  rather than checked, and it is built against the grain of the rest on
+  purpose: Fraunces at display size, prose carrying the numbers, dated moments
+  instead of averages, rules instead of cards, and no monospace anywhere. Do
+  not turn it into tiles. It states which day the log starts on and never
+  implies a year it cannot speak for \u2014 a "first" that is really the
+  earliest record says so. The band chart is shared with Insights through
+  `renderDayBands(opts)`; the year passes its own keys, thinner rows and
+  monthly labels.
+
 ## Branches and deploys
 
 - `main` is the live app: https://thomas-waters.github.io/cilly-log/ via
