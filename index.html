@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#5B54D6">
   <title>Cilly Log</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=20260922-2121">
+  <link rel="stylesheet" href="css/app.css?v=20261212-2228">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -72,7 +72,7 @@
       </span>
       <div class="head-text">
         <h1>Cilly Log</h1>
-        <p class="tagline">Sleep, milk and solids, one tap at a time.</p>
+        <p class="tagline" id="home-age"></p>
       </div>
       <button class="head-btn" type="button" id="settings-btn" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -82,7 +82,18 @@
       </button>
     </header>
 
-    <nav class="nav-list" aria-label="Sections">
+    <!-- What the app is opened to find out, in one clock and one button. -->
+    <section class="now-card" id="now-card" data-asleep="false" aria-label="Right now">
+      <span class="now-state" id="now-state">Awake</span>
+      <span class="now-time" id="now-time">&mdash;</span>
+      <span class="now-since" id="now-since"></span>
+      <p class="now-next" id="now-next" hidden></p>
+      <button type="button" class="btn primary now-action writer-only" id="now-action">Just went down</button>
+    </section>
+
+    <div class="today-row" id="today-row" aria-label="Today so far"></div>
+
+    <nav class="nav-list nav-compact" aria-label="Sections">
       <button class="nav-tile" type="button" data-nav="sleep">
         <span class="nav-icon" data-type="sleep">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="currentColor"/></svg>
@@ -801,6 +812,25 @@
     <section class="log" id="meds-log"></section>
   </section>
 
+  <!-- ================= HIS FIRST YEAR =================
+       A keepsake rather than an instrument: the serif at display size, prose
+       instead of figure-and-label pairs, and no cards. -->
+  <section class="view view-year" aria-label="His first year">
+    <header class="page-head no-print">
+      <button class="head-btn" type="button" data-nav="summary" aria-label="Back to Insights">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="head-text">
+        <h1>His first year</h1>
+        <p class="tagline">The whole log, read back.</p>
+      </div>
+      <button class="head-btn" type="button" id="year-print" aria-label="Print or save as PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M6 9V3h12v6"/><path d="M6 18H4v-6h16v6h-2"/><path d="M8 14h8v7H8z"/></svg>
+      </button>
+    </header>
+    <article class="year" id="year-body"></article>
+  </section>
+
   <!-- ================= SLEEP CONSULTANT LOG ================= -->
   <section class="view view-report" aria-label="Sleep consultant log">
     <header class="page-head no-print">
@@ -993,6 +1023,10 @@
       <div class="form-actions">
         <button type="button" class="btn ghost" id="report-btn">Sleep consultant log</button>
       </div>
+      <p class="form-hint">His first year reads the whole log back as a page rather than a table: the shape of every day, his longest sleep, the night he first slept through, and the order he met his food.</p>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" id="year-btn" hidden>His first year</button>
+      </div>
     </section>
     </div>
 
@@ -1118,11 +1152,11 @@
 
 <div class="toast" id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="js/config.js?v=20260922-2121"></script>
-<script src="js/store.js?v=20260922-2121"></script>
-<script src="js/docx.js?v=20260922-2121"></script>
-<script src="js/changelog.js?v=20260922-2121"></script>
-<script src="js/sleep-model.js?v=20260922-2121"></script>
-<script src="js/app.js?v=20260922-2121"></script>
+<script src="js/config.js?v=20261212-2228"></script>
+<script src="js/store.js?v=20261212-2228"></script>
+<script src="js/docx.js?v=20261212-2228"></script>
+<script src="js/changelog.js?v=20261212-2228"></script>
+<script src="js/sleep-model.js?v=20261212-2228"></script>
+<script src="js/app.js?v=20261212-2228"></script>
 </body>
 </html>
