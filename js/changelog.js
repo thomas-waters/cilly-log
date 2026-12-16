@@ -25,6 +25,15 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.20.2',
+    date: '2026-12-16',
+    title: 'The log loads by itself after a bad start',
+    notes: [
+      'If the phone had no signal for the first moments after opening, the app showed \u201cCouldn\u2019t load the log\u201d and stayed that way until you pressed refresh. It now gets going again on its own as soon as the connection is back.',
+      'The same thing could leave the sign-in screen showing when you were still signed in. That is fixed too.'
+    ]
+  },
+  {
     version: '1.20.1',
     date: '2026-12-12',
     title: 'The button on the home screen says what it does',
