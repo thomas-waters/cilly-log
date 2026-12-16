@@ -4293,10 +4293,17 @@
     // app shows what was logged rather than what the database knows so far.
     store.onChange(function(next){ state = next; applyOutbox(); renderAll(); });
     var firstLoad = true;
+    // A load that never answers would leave "loading" set and block every
+    // retry until the page was reloaded, so give up on it after a while and
+    // let the usual retry take over. Whatever it answers late is ignored.
+    var LOAD_LIMIT_MS = 45000;
     loadData = function(){
       if (loading) return;
       loading = true;
-      store.load().then(function(loaded){
+      var limit = new Promise(function(resolve, reject){
+        setTimeout(function(){ reject(new Error('Load took too long')); }, LOAD_LIMIT_MS);
+      });
+      Promise.race([store.load(), limit]).then(function(loaded){
         loading = false;
         loadFailed = false;
         hideNotice(NOTICE_LOAD);

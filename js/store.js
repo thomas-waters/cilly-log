@@ -99,7 +99,24 @@
   // Supabase store: shared between everyone who is signed in and allowed.
   // ---------------------------------------------------------------
   function supabaseStore(cfg){
-    var client = window.supabase.createClient(cfg.url, cfg.anonKey);
+    // A phone coming back from sleep can hand out a connection that is already
+    // dead, and a request on it may never answer. Nothing in the client gives
+    // up on its own, so the whole load would wait for good. Give every request
+    // a limit; running out counts as a network failure and is retried.
+    var REQUEST_LIMIT_MS = 15000;
+    function fetchWithLimit(input, init){
+      if (typeof AbortController === 'undefined') return fetch(input, init);
+      init = init || {};
+      var controller = new AbortController();
+      var timer = setTimeout(function(){ controller.abort(); }, REQUEST_LIMIT_MS);
+      if (init.signal){
+        if (init.signal.aborted) controller.abort();
+        else init.signal.addEventListener('abort', function(){ controller.abort(); });
+      }
+      return fetch(input, Object.assign({}, init, { signal: controller.signal }))
+        .finally(function(){ clearTimeout(timer); });
+    }
+    var client = window.supabase.createClient(cfg.url, cfg.anonKey, { global: { fetch: fetchWithLimit } });
     var listeners = [];
     var channel = null;
     var reloadTimer = null;
@@ -184,14 +201,25 @@
     // reports no session even though the sign-in is still good and is kept.
     // So a missing session with one still stored is tried again a few times
     // before anyone is told they are signed out.
+    //
+    // Supabase remembers a failed renewal for a minute and hands the same
+    // failure back to anyone who asks again with the same token, without
+    // asking the server. That turned every retry here, and every retry of the
+    // load, into the failure from the moment the app opened, so the log only
+    // came back when the page was reloaded. Forget it before each try.
+    function forgetFailedRefresh(){
+      if (client.auth && 'lastRefreshFailure' in client.auth) client.auth.lastRefreshFailure = null;
+    }
     async function getSession(){
       var delays = [0, 800, 2000, 4000];
       for (var i = 0; i < delays.length; i++){
         if (delays[i]) await new Promise(function(r){ setTimeout(r, delays[i]); });
+        forgetFailedRefresh();
         var r = await client.auth.getSession();
         var session = r.data ? r.data.session : null;
         if (session) return session;
         if (!hasStoredSession()) return null;
+        forgetFailedRefresh();
         var fresh = await client.auth.refreshSession().catch(function(){ return {}; });
         if (fresh && fresh.data && fresh.data.session) return fresh.data.session;
         if (!hasStoredSession()) return null;
