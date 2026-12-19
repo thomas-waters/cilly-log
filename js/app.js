@@ -4297,9 +4297,22 @@
     // retry until the page was reloaded, so give up on it after a while and
     // let the usual retry take over. Whatever it answers late is ignored.
     var LOAD_LIMIT_MS = 45000;
+    // While it will not load, a small line under the notice says why and how
+    // many times it has tried, so a screenshot of it is enough to go on.
+    var loadTries = 0;
+    var openedAt = Date.now();
+    function showWhy(error){
+      var why = el('load-why');
+      var secs = Math.round((Date.now() - openedAt) / 1000);
+      why.textContent = 'Try ' + loadTries + ', ' + secs + 's after opening' +
+        (navigator.onLine === false ? ', phone says offline' : '') + '. ' +
+        String(error && error.message || error || 'no reason given').slice(0, 200);
+      why.hidden = false;
+    }
     loadData = function(){
       if (loading) return;
       loading = true;
+      loadTries++;
       var limit = new Promise(function(resolve, reject){
         setTimeout(function(){ reject(new Error('Load took too long')); }, LOAD_LIMIT_MS);
       });
@@ -4307,6 +4320,7 @@
         loading = false;
         loadFailed = false;
         hideNotice(NOTICE_LOAD);
+        el('load-why').hidden = true;
         state = loaded;
         applyOutbox();
         renderAll();
@@ -4318,10 +4332,11 @@
           if (store.kind === 'local') showNotice('Saving on this device only for now. Shared sync between phones comes once the database is connected.');
         }
         checkAllowed();
-      }).catch(function(){
+      }).catch(function(error){
         loading = false;
         loadFailed = true;
         showNotice(NOTICE_LOAD);
+        showWhy(error);
         // Opening the app is often the moment the phone is still finding its
         // connection, so try again shortly as well as when it comes back.
         setTimeout(function(){ if (loadFailed) loadData(); }, 5000);

@@ -210,7 +210,16 @@
     function forgetFailedRefresh(){
       if (client.auth && 'lastRefreshFailure' in client.auth) client.auth.lastRefreshFailure = null;
     }
+    // What the last renewal said when it failed, for the reason line under
+    // the "Couldn't load" notice. Error text only: never a token.
+    var lastAuthError = '';
+    function describe(error){
+      if (!error) return '';
+      var bits = [error.name, error.status, error.code, error.message].filter(function(b){ return b !== undefined && b !== null && b !== ''; });
+      return bits.join(' ').slice(0, 160);
+    }
     async function getSession(){
+      lastAuthError = '';
       var delays = [0, 800, 2000, 4000];
       for (var i = 0; i < delays.length; i++){
         if (delays[i]) await new Promise(function(r){ setTimeout(r, delays[i]); });
@@ -218,10 +227,12 @@
         var r = await client.auth.getSession();
         var session = r.data ? r.data.session : null;
         if (session) return session;
+        if (r.error) lastAuthError = describe(r.error);
         if (!hasStoredSession()) return null;
         forgetFailedRefresh();
-        var fresh = await client.auth.refreshSession().catch(function(){ return {}; });
+        var fresh = await client.auth.refreshSession().catch(function(e){ return { error: e }; });
         if (fresh && fresh.data && fresh.data.session) return fresh.data.session;
+        if (fresh && fresh.error) lastAuthError = describe(fresh.error);
         if (!hasStoredSession()) return null;
       }
       return null;
@@ -230,14 +241,19 @@
     async function load(){
       // Without a session every query runs as anonymous and comes back empty
       // rather than failing, which would show an empty log. Fail instead.
-      if (!(await getSession())) throw new Error('Not signed in');
+      if (!(await getSession())){
+        throw new Error('sign-in not renewed' + (lastAuthError ? ': ' + lastAuthError : ''));
+      }
       var results = await Promise.all([
         client.from('sleeps').select('*'),
         client.from('feeds').select('*'),
         client.from('solids').select('*'),
         client.from('app_state').select('*')
       ]);
-      for (var i = 0; i < results.length; i++){ if (results[i].error) throw results[i].error; }
+      var tables = ['sleeps', 'feeds', 'solids', 'app_state'];
+      for (var i = 0; i < results.length; i++){
+        if (results[i].error) throw new Error(tables[i] + ': ' + describe(results[i].error));
+      }
       var state = emptyState();
       state.entries = results[0].data.map(rowToSleep);
       state.feeds = results[1].data.map(rowToFeed);

@@ -25,6 +25,14 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.20.3',
+    date: '2026-12-19',
+    title: 'The \u201cCouldn\u2019t load the log\u201d notice says why',
+    notes: [
+      'The notice can still appear when the app is first opened. Under it there is now a small line saying how many times it has tried and what went wrong. If you see it, a screenshot of that line is what is needed to fix it for good.'
+    ]
+  },
+  {
     version: '1.20.2',
     date: '2026-12-16',
     title: 'The log loads by itself after a bad start',

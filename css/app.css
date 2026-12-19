@@ -190,6 +190,14 @@
     line-height:1.45;
     margin-bottom:18px;
   }
+  .load-why{
+    margin:-10px 0 18px;
+    padding:0 14px;
+    font-size:0.75rem;
+    line-height:1.4;
+    color:var(--ink-soft);
+    overflow-wrap:anywhere;
+  }
   #app[data-readonly="true"] .writer-only{ display:none !important; }
   #app[data-readonly="true"] .status-btn{ pointer-events:none; }
   .toast{

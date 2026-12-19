@@ -6,7 +6,7 @@
  * Requests to other origins (the database, fonts) are never cached here.
  * Bump VERSION when the precache list changes.
  */
-var VERSION = 'cilly-log-20261216-1417';
+var VERSION = 'cilly-log-20261219-0927';
 var PRECACHE = [
   './',
   './index.html',
