@@ -2229,7 +2229,9 @@
     el('settle-range').textContent = (settleView() === 'total' ? 'Daily total' : 'Daily average') + ', ' + range;
     var away = Math.round(chartView.back) > 0;
     Array.prototype.forEach.call(document.querySelectorAll('.chart-today'), function(b){
-      b.hidden = !away;
+      // Always there so the heading never changes height; it only wakes up
+      // once there is somewhere to come back from.
+      b.disabled = !away;
       if (!b._bound){
         b._bound = true;
         b.addEventListener('click', function(){ hideChartTooltip(); settleChartView({ span: Math.round(chartView.span), back: 0 }); });

@@ -32,7 +32,7 @@ window.CILLY_CHANGELOG = [
       'Drag a finger sideways across Sleep trend or Time to settle to go back through earlier days. The two charts move together, so the same days are always lined up.',
       'Pinch either chart to fit more days in, up to about three months, or spread your fingers to get back to a closer view.',
       'Each bar now has its date under it as well as the day of the week. Zoomed out, only the Mondays are labelled, and a faint line marks the start of each week.',
-      'The heading shows which dates you are looking at. \u201cBack to today\u201d under it brings you back to the latest days.'
+      'The heading shows which dates you are looking at. Under it, \u201cBack to today\u201d lights up once you have scrolled away and brings you back to the latest days.'
     ]
   },
   {
