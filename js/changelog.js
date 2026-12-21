@@ -25,6 +25,15 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.21.1',
+    date: '2026-12-21',
+    title: 'The sleep charts no longer get stuck',
+    notes: [
+      'If a finger slid off a chart while you were pinching, the chart could freeze half way between two days, and dragging then zoomed instead of scrolling. It now keeps track of each finger until it lifts, wherever that is, and always settles on whole days.',
+      'Pinching works the same whichever way your fingers are angled, not only side to side.'
+    ]
+  },
+  {
     version: '1.21.0',
     date: '2026-12-21',
     title: 'Scroll back and zoom out on the sleep charts',

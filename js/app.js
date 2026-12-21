@@ -2381,6 +2381,9 @@
     var pointers = {}, mode = null, start = null, moved = false, suppressClick = false;
     function plotPx(){ return wrap.clientWidth * (CHART_VB_W - CHART_MARGIN.left - CHART_MARGIN.right) / CHART_VB_W; }
     function plotLeftPx(){ return wrap.getBoundingClientRect().left + wrap.clientWidth * CHART_MARGIN.left / CHART_VB_W; }
+    // Straight-line distance, so a pinch that is more up-and-down than
+    // sideways still zooms smoothly instead of leaping.
+    function fingerGap(a, b){ return Math.max(24, Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2))); }
     function list(){ return Object.keys(pointers).map(function(k){ return pointers[k]; }); }
     function begin(){
       var ps = list();
@@ -2393,7 +2396,7 @@
         var a = ps[0], b = ps[1];
         var mid = (a.x + b.x) / 2;
         var f = Math.min(1, Math.max(0, (mid - plotLeftPx()) / plotPx()));
-        start = { dist: Math.max(20, Math.abs(a.x - b.x)), span: chartView.span,
+        start = { dist: fingerGap(a, b), span: chartView.span,
           // the day under the fingers stays under the fingers
           focus: chartView.back + chartView.span * (1 - f) };
       }
@@ -2401,8 +2404,15 @@
     wrap.addEventListener('pointerdown', function(ev){
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       if (wrap.querySelector('.chart-empty')) return;
-      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY, x0: ev.clientX };
+      // The first finger of a new touch means no other finger is down, so
+      // anything still remembered is a finger whose lifting was never heard.
+      // Left in place it turned the next drag into a pinch with a ghost.
+      if (ev.isPrimary){ pointers = {}; mode = null; }
+      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
       if (list().length === 1){ moved = false; suppressClick = false; }
+      // Hold on to the finger, so it is still ours when it slides off the
+      // chart and lifts somewhere else.
+      try { wrap.setPointerCapture(ev.pointerId); } catch (e) {}
       begin();
     });
     wrap.addEventListener('pointermove', function(ev){
@@ -2412,16 +2422,12 @@
       if (mode === 'drag'){
         var dx = p.x - start.x;
         if (!moved && Math.abs(dx) < 6) return;
-        if (!moved){
-          moved = true;
-          hideChartTooltip();
-          try { wrap.setPointerCapture(ev.pointerId); } catch (e) {}
-        }
+        if (!moved){ moved = true; hideChartTooltip(); }
         setChartView({ span: chartView.span, back: start.back + dx / (plotPx() / chartView.span) });
       } else if (mode === 'pinch'){
         var ps = list(), a = ps[0], b = ps[1];
         if (!moved){ moved = true; hideChartTooltip(); }
-        var span = Math.min(CHART_MAX_SPAN, Math.max(CHART_MIN_SPAN, start.span * start.dist / Math.max(20, Math.abs(a.x - b.x))));
+        var span = Math.min(CHART_MAX_SPAN, Math.max(CHART_MIN_SPAN, start.span * start.dist / fingerGap(a, b)));
         var f = Math.min(1, Math.max(0, ((a.x + b.x) / 2 - plotLeftPx()) / plotPx()));
         setChartView({ span: span, back: start.focus - span * (1 - f) });
       }
@@ -2437,11 +2443,15 @@
     }
     wrap.addEventListener('pointerup', end);
     wrap.addEventListener('pointercancel', end);
+    wrap.addEventListener('lostpointercapture', end);
     // A drag must not also count as a tap on the bar it ended on.
     wrap.addEventListener('click', function(ev){
       if (suppressClick){ suppressClick = false; ev.stopPropagation(); ev.preventDefault(); return; }
-      var group = ev.target.closest && ev.target.closest('.chart-bar-group');
-      if (!group) return;
+      // The finger is captured by the chart, so the click lands on the chart
+      // itself; find the bar from where it was.
+      var hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      var group = hit && hit.closest && hit.closest('.chart-bar-group');
+      if (!group || !wrap.contains(group)) return;
       ev.stopPropagation();
       if (chartActiveBar === group) hideChartTooltip(); else showChartTip(wrap, group);
     }, true);
