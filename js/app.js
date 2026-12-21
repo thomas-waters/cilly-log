@@ -2120,9 +2120,17 @@
   }
 
   var CHART_DAYS = 14;
-  var CHART_VB_W = 336, CHART_VB_H = 132;
-  var CHART_MARGIN = { top: 14, right: 4, bottom: 16, left: 28 };
+  var CHART_MIN_SPAN = 7, CHART_MAX_SPAN = 90;
+  var CHART_VB_W = 336, CHART_VB_H = 144;
+  var CHART_MARGIN = { top: 14, right: 4, bottom: 28, left: 28 };
   var chartActiveBar = null;
+  // The Sleep trend and Time to settle charts look at the same stretch of
+  // days, so they share one window: how many days fit across (span) and how
+  // far back the right-hand edge sits (back, 0 = today). Dragging either chart
+  // moves both; pinching either zooms both. back is fractional mid-drag so the
+  // bars follow the finger, and settles on a whole day when it lets go.
+  var chartView = { span: CHART_DAYS, back: 0 };
+  var chartFrame = 0;
 
   function niceCeilHours(maxMinutes){
     var maxHours = maxMinutes / 60;
@@ -2148,96 +2156,317 @@
     Array.prototype.forEach.call(document.querySelectorAll('.chart-tooltip.visible'), function(t){ t.classList.remove('visible'); });
   }
 
+  function midnight(d){ var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+  function daysBack(key){
+    var d = new Date(key + 'T00:00:00');
+    return Math.round((midnight(new Date()) - d) / 86400000);
+  }
+  // How many days back the earliest record is, so the charts stop where the
+  // log begins rather than scrolling on into empty weeks.
+  function chartHistoryBack(){
+    var earliest = null;
+    state.entries.forEach(function(e){ if (e.date && (!earliest || e.date < earliest)) earliest = e.date; });
+    return earliest ? Math.max(0, daysBack(earliest)) : 0;
+  }
+  function clampChartView(v){
+    var span = Math.min(CHART_MAX_SPAN, Math.max(CHART_MIN_SPAN, v.span));
+    var maxBack = Math.max(0, chartHistoryBack() - span + 1);
+    return { span: span, back: Math.min(maxBack, Math.max(0, v.back)) };
+  }
+  function setChartView(v, now){
+    chartView = clampChartView(v);
+    if (now){ if (chartFrame) cancelAnimationFrame(chartFrame); chartFrame = 0; renderCharts(); return; }
+    if (chartFrame) return;
+    chartFrame = requestAnimationFrame(function(){ chartFrame = 0; renderCharts(); });
+  }
+  function renderCharts(){ renderSleepTrend(); renderSettleTrend(); }
+  // Ease a let-go window onto whole days, so a bar is never left half off the
+  // edge and the range in the heading names real dates.
+  var chartSettle = 0;
+  function settleChartView(target){
+    if (chartSettle) cancelAnimationFrame(chartSettle);
+    var from = { span: chartView.span, back: chartView.back };
+    var to = clampChartView(target || { span: Math.round(from.span), back: Math.round(from.back) });
+    to.back = Math.round(to.back);
+    var t0 = 0, dur = 180;
+    function step(ts){
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      chartView = { span: from.span + (to.span - from.span) * e, back: from.back + (to.back - from.back) * e };
+      renderCharts();
+      chartSettle = k < 1 ? requestAnimationFrame(step) : 0;
+    }
+    chartSettle = requestAnimationFrame(step);
+  }
+
+  // Every day the window touches, including the ones only partly in view.
   function chartDays(){
     var days = [];
-    var now = new Date();
-    for (var i = CHART_DAYS - 1; i >= 0; i--){
-      var d = new Date(now); d.setDate(d.getDate() - i); d.setHours(0, 0, 0, 0);
-      days.push({ key: dateKey(d), date: d });
+    var first = Math.floor(chartView.back), last = Math.ceil(chartView.back + chartView.span);
+    var today = midnight(new Date());
+    for (var b = last; b >= first; b--){
+      if (b < 0) continue;
+      var d = new Date(today); d.setDate(d.getDate() - b);
+      days.push({ key: dateKey(d), date: d, back: b });
     }
     return days;
+  }
+  function chartRangeText(){
+    var span = Math.round(chartView.span), back = Math.round(chartView.back);
+    if (back === 0) return 'last ' + span + ' days';
+    var today = midnight(new Date());
+    var end = new Date(today); end.setDate(end.getDate() - back);
+    var start = new Date(end); start.setDate(start.getDate() - span + 1);
+    var opts = { day: 'numeric', month: 'short' };
+    if (start.getFullYear() !== today.getFullYear()) opts.year = 'numeric';
+    var a = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()
+      ? String(start.getDate()) : start.toLocaleDateString(undefined, opts);
+    return a + '\u2013' + end.toLocaleDateString(undefined, opts);
+  }
+  function renderChartHeads(){
+    var range = chartRangeText();
+    el('trend-range').textContent = range.charAt(0).toUpperCase() + range.slice(1);
+    el('settle-range').textContent = (settleView() === 'total' ? 'Daily total' : 'Daily average') + ', ' + range;
+    var away = Math.round(chartView.back) > 0;
+    Array.prototype.forEach.call(document.querySelectorAll('.chart-today'), function(b){
+      b.hidden = !away;
+      if (!b._bound){
+        b._bound = true;
+        b.addEventListener('click', function(){ hideChartTooltip(); settleChartView({ span: Math.round(chartView.span), back: 0 }); });
+      }
+    });
   }
   function dayLabel(d, todayKey){
     return d.key === todayKey ? 'Today' : d.date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   }
   function rectPath(x, y, w, h){ return 'M' + x + ',' + y + ' h' + w + ' v' + h + ' h' + (-w) + ' Z'; }
 
+  // The date labels thin out as the window widens: a weekday and the date
+  // under every bar for a fortnight or so, then the date on Mondays only, then
+  // every second or fourth Monday, so the labels never run into each other.
+  // Which Mondays is fixed by the calendar, not the window, so they do not
+  // jump about while the chart is being dragged.
+  function chartLabels(d, slotW){
+    var mon = d.date.getDay() === 1;
+    var first = d.date.getDate() === 1;
+    var short = d.date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    if (slotW >= 18){
+      return { top: d.date.toLocaleDateString(undefined, { weekday: 'narrow' }),
+        bottom: first ? short : String(d.date.getDate()) };
+    }
+    var weeks = Math.max(1, Math.ceil(30 / (slotW * 7)));
+    if (weeks > 2) weeks = 4; // 1, 2 or 4 weeks between labels
+    var week = Math.floor((d.date.getTime() / 86400000 + 3) / 7); // weeks since a Monday
+    return { top: slotW >= 9 ? d.date.toLocaleDateString(undefined, { weekday: 'narrow' }) : '',
+      bottom: mon && week % weeks === 0 ? short : '' };
+  }
+
   function renderBars(wrapId, cfg){
     var wrap = el(wrapId);
+    bindChartGestures(wrap);
     var days = cfg.days;
     var totals = days.map(function(d){ return d.segments.reduce(function(s, x){ return s + (x.minutes || 0); }, 0); });
-    if (!totals.some(function(t){ return t > 0; })){
-      wrap.innerHTML = '<div class="chart-empty">' + cfg.empty + '</div>';
+    var host = wrap.querySelector('.chart-host');
+    if (!host){
+      wrap.innerHTML = '<div class="chart-host"></div><div class="chart-tooltip"></div>';
+      host = wrap.querySelector('.chart-host');
+    }
+    // Only a chart with nothing ever logged says so; an empty stretch of days
+    // is still drawn, or there would be nothing left to drag back from.
+    if (!cfg.anyEver){
+      host.innerHTML = '<div class="chart-empty">' + cfg.empty + '</div>';
+      wrap._days = [];
       return;
     }
-    var yMax = cfg.niceMax(Math.max.apply(null, totals));
+    var span = chartView.span, back = chartView.back;
     var plotW = CHART_VB_W - CHART_MARGIN.left - CHART_MARGIN.right;
     var plotH = CHART_VB_H - CHART_MARGIN.top - CHART_MARGIN.bottom;
-    var n = days.length, gap = 4;
-    var barW = (plotW - gap * (n - 1)) / n;
+    var plotL = CHART_MARGIN.left, plotR = plotL + plotW, plotB = CHART_MARGIN.top + plotH;
+    var slotW = plotW / span;
+    var gap = Math.min(4, slotW * 0.25);
+    var barW = slotW - gap;
+    // Scale to what is in view, so zooming out to a quiet month still shows
+    // the shape of it.
+    var inView = totals.filter(function(t, i){ var b = days[i].back; return b + 1 > back && b < back + span; });
+    var yMax = cfg.niceMax(Math.max.apply(null, inView.concat([1])));
     var todayKey = dateKey(new Date());
+    var clipId = 'clip-' + wrapId;
     var parts = [];
+    parts.push('<defs><clipPath id="' + clipId + '"><rect x="' + plotL + '" y="0" width="' + plotW + '" height="' + CHART_VB_H + '"></rect></clipPath></defs>');
     [0, 0.5, 1].forEach(function(frac){
       var y = CHART_MARGIN.top + plotH * (1 - frac);
-      parts.push('<line class="chart-gridline" x1="' + CHART_MARGIN.left + '" x2="' + (CHART_MARGIN.left + plotW) + '" y1="' + y + '" y2="' + y + '"></line>');
-      parts.push('<text class="chart-axis-label" x="' + (CHART_MARGIN.left - 5) + '" y="' + (y + 2.5) + '" text-anchor="end">' + cfg.yLabel(yMax * frac) + '</text>');
+      parts.push('<line class="chart-gridline" x1="' + plotL + '" x2="' + plotR + '" y1="' + y + '" y2="' + y + '"></line>');
+      parts.push('<text class="chart-axis-label" x="' + (plotL - 5) + '" y="' + (y + 2.5) + '" text-anchor="end">' + cfg.yLabel(yMax * frac) + '</text>');
     });
+    var body = [];
     days.forEach(function(d, i){
-      var x = CHART_MARGIN.left + i * (barW + gap);
+      var slotX = plotR - (d.back - back + 1) * slotW;
+      var x = slotX + gap / 2;
+      // A faint line before each Monday marks the weeks.
+      if (d.date.getDay() === 1){
+        body.push('<line class="chart-weekline" x1="' + slotX + '" x2="' + slotX + '" y1="' + CHART_MARGIN.top + '" y2="' + (plotB + 3) + '"></line>');
+      }
       var segs = d.segments.filter(function(s){ return s.minutes > 0; });
       var inner = '';
       if (!segs.length){
-        inner = '<path class="chart-bar is-zero" d="' + rectPath(x, CHART_MARGIN.top + plotH - 1.5, barW, 1.5) + '"></path>';
+        inner = '<path class="chart-bar is-zero" d="' + rectPath(x, plotB - 1.5, barW, 1.5) + '"></path>';
       } else {
-        var yCursor = CHART_MARGIN.top + plotH;
+        var yCursor = plotB;
         segs.forEach(function(s, si){
-          var h = Math.max(3, (s.minutes / yMax) * plotH);
-          var segGap = si === 0 ? 0 : 2;
-          var yTop = yCursor - segGap - h;
+          var h = Math.max(slotW < 6 ? 1.5 : 3, (Math.min(s.minutes, yMax) / yMax) * plotH);
+          var segGap = si === 0 ? 0 : (slotW < 6 ? 1 : 2);
+          var yTop = Math.max(CHART_MARGIN.top, yCursor - segGap - h);
+          h = yCursor - segGap - yTop;
           var isTop = si === segs.length - 1;
           inner += '<path class="' + s.cls + '" d="' + (isTop ? roundedTopRectPath(x, yTop, barW, h, Math.min(4, barW / 2, h / 2)) : rectPath(x, yTop, barW, h)) + '"></path>';
           yCursor = yTop;
         });
       }
-      parts.push('<g class="chart-bar-group" data-i="' + i + '">' + inner + '</g>');
-      var dow = d.date.toLocaleDateString(undefined, { weekday: 'narrow' });
-      parts.push('<text class="chart-day-label' + (d.key === todayKey ? ' is-today' : '') + '" x="' + (x + barW / 2) + '" y="' + (CHART_VB_H - 4) + '" text-anchor="middle">' + dow + '</text>');
+      // The hit area is the whole slot, full height, so a thin bar is still
+      // easy to tap.
+      body.push('<g class="chart-bar-group" data-i="' + i + '"><rect class="chart-hit" x="' + slotX + '" y="' + CHART_MARGIN.top + '" width="' + slotW + '" height="' + plotH + '"></rect>' + inner + '</g>');
+      var lab = chartLabels(d, slotW);
+      var cls = 'chart-day-label' + (d.key === todayKey ? ' is-today' : '');
+      var cx = x + barW / 2;
+      if (lab.top) body.push('<text class="' + cls + '" x="' + cx + '" y="' + (plotB + 11) + '" text-anchor="middle">' + lab.top + '</text>');
+      // A date that would be cut off at either edge is left out rather than
+      // shown in half.
+      if (lab.bottom && slotW < 18){
+        var labW = lab.bottom.length * 4.6;
+        if (slotX < plotL - 0.5 || slotX + labW > plotR) lab.bottom = '';
+      }
+      if (lab.bottom) body.push('<text class="' + cls + ' chart-date-label" x="' + (slotW >= 18 ? cx : slotX + 1) + '" y="' + (plotB + 22) + '" text-anchor="' + (slotW >= 18 ? 'middle' : 'start') + '">' + lab.bottom + '</text>');
     });
-    wrap.innerHTML =
-      '<svg class="chart-svg" viewBox="0 0 ' + CHART_VB_W + ' ' + CHART_VB_H + '" role="img" aria-label="' + cfg.label + '">' + parts.join('') + '</svg>' +
-      '<div class="chart-tooltip"></div>';
+    parts.push('<g clip-path="url(#' + clipId + ')">' + body.join('') + '</g>');
+    if (chartActiveBar && wrap.contains(chartActiveBar)) hideChartTooltip();
+    host.innerHTML = '<svg class="chart-svg" viewBox="0 0 ' + CHART_VB_W + ' ' + CHART_VB_H + '" role="img" aria-label="' + cfg.label + ', ' + chartRangeText() + '. Drag to see earlier days, pinch to see more.">' + parts.join('') + '</svg>';
+    wrap._days = days;
+  }
+
+  function showChartTip(wrap, group){
     var tooltip = wrap.querySelector('.chart-tooltip');
-    function showTip(group, d){
-      hideChartTooltip();
-      chartActiveBar = group;
-      group.classList.add('is-active');
-      tooltip.textContent = d.tip;
-      var r = group.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-      // A tooltip centred on the last bar used to hang off the side of the
-      // phone and give the whole page something to scroll sideways into. It is
-      // held inside the chart instead, with the arrow left pointing at the bar
-      // it belongs to.
-      tooltip.style.maxWidth = Math.max(140, Math.round(w.width - 8)) + 'px';
-      tooltip.style.left = '0px';
-      tooltip.classList.add('visible');
-      var half = tooltip.offsetWidth / 2;
-      var centre = r.left - w.left + r.width / 2;
-      var left = Math.min(Math.max(centre, half + 4), Math.max(half + 4, w.width - half - 4));
-      tooltip.style.left = Math.round(left) + 'px';
-      tooltip.style.top = (r.top - w.top - 6) + 'px';
-      // Keep the arrow within the bubble's own corners.
-      var arrow = Math.min(Math.max(centre - left + half, 10), Math.max(10, tooltip.offsetWidth - 10));
-      tooltip.style.setProperty('--arrow', Math.round(arrow) + 'px');
+    var d = (wrap._days || [])[Number(group.getAttribute('data-i'))];
+    if (!tooltip || !d) return;
+    hideChartTooltip();
+    chartActiveBar = group;
+    group.classList.add('is-active');
+    tooltip.textContent = d.tip;
+    var bar = group.querySelector('path') || group;
+    var r = bar.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    // A tooltip centred on the last bar used to hang off the side of the
+    // phone and give the whole page something to scroll sideways into. It is
+    // held inside the chart instead, with the arrow left pointing at the bar
+    // it belongs to.
+    tooltip.style.maxWidth = Math.max(140, Math.round(w.width - 8)) + 'px';
+    tooltip.style.left = '0px';
+    tooltip.classList.add('visible');
+    var half = tooltip.offsetWidth / 2;
+    var centre = r.left - w.left + r.width / 2;
+    var left = Math.min(Math.max(centre, half + 4), Math.max(half + 4, w.width - half - 4));
+    tooltip.style.left = Math.round(left) + 'px';
+    tooltip.style.top = (r.top - w.top - 6) + 'px';
+    // Keep the arrow within the bubble's own corners.
+    var arrow = Math.min(Math.max(centre - left + half, 10), Math.max(10, tooltip.offsetWidth - 10));
+    tooltip.style.setProperty('--arrow', Math.round(arrow) + 'px');
+  }
+
+  // Drag sideways to move through the days, pinch to fit more or fewer in.
+  // Both act on the shared window, so the other chart follows. touch-action
+  // on .chart-wrap leaves vertical scrolling to the page.
+  function bindChartGestures(wrap){
+    if (wrap._gestures) return;
+    wrap._gestures = true;
+    var pointers = {}, mode = null, start = null, moved = false, suppressClick = false;
+    function plotPx(){ return wrap.clientWidth * (CHART_VB_W - CHART_MARGIN.left - CHART_MARGIN.right) / CHART_VB_W; }
+    function plotLeftPx(){ return wrap.getBoundingClientRect().left + wrap.clientWidth * CHART_MARGIN.left / CHART_VB_W; }
+    function list(){ return Object.keys(pointers).map(function(k){ return pointers[k]; }); }
+    function begin(){
+      var ps = list();
+      if (chartSettle){ cancelAnimationFrame(chartSettle); chartSettle = 0; }
+      if (ps.length === 1){
+        mode = 'drag';
+        start = { x: ps[0].x, back: chartView.back };
+      } else if (ps.length >= 2){
+        mode = 'pinch';
+        var a = ps[0], b = ps[1];
+        var mid = (a.x + b.x) / 2;
+        var f = Math.min(1, Math.max(0, (mid - plotLeftPx()) / plotPx()));
+        start = { dist: Math.max(20, Math.abs(a.x - b.x)), span: chartView.span,
+          // the day under the fingers stays under the fingers
+          focus: chartView.back + chartView.span * (1 - f) };
+      }
     }
-    Array.prototype.forEach.call(wrap.querySelectorAll('.chart-bar-group'), function(group){
-      var i = Number(group.getAttribute('data-i'));
-      group.addEventListener('mouseenter', function(){ showTip(group, days[i]); });
-      group.addEventListener('mouseleave', hideChartTooltip);
-      group.addEventListener('click', function(ev){
-        ev.stopPropagation();
-        if (chartActiveBar === group) hideChartTooltip(); else showTip(group, days[i]);
-      });
+    wrap.addEventListener('pointerdown', function(ev){
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (wrap.querySelector('.chart-empty')) return;
+      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY, x0: ev.clientX };
+      if (list().length === 1){ moved = false; suppressClick = false; }
+      begin();
     });
+    wrap.addEventListener('pointermove', function(ev){
+      var p = pointers[ev.pointerId];
+      if (!p) return;
+      p.x = ev.clientX; p.y = ev.clientY;
+      if (mode === 'drag'){
+        var dx = p.x - start.x;
+        if (!moved && Math.abs(dx) < 6) return;
+        if (!moved){
+          moved = true;
+          hideChartTooltip();
+          try { wrap.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+        setChartView({ span: chartView.span, back: start.back + dx / (plotPx() / chartView.span) });
+      } else if (mode === 'pinch'){
+        var ps = list(), a = ps[0], b = ps[1];
+        if (!moved){ moved = true; hideChartTooltip(); }
+        var span = Math.min(CHART_MAX_SPAN, Math.max(CHART_MIN_SPAN, start.span * start.dist / Math.max(20, Math.abs(a.x - b.x))));
+        var f = Math.min(1, Math.max(0, ((a.x + b.x) / 2 - plotLeftPx()) / plotPx()));
+        setChartView({ span: span, back: start.focus - span * (1 - f) });
+      }
+      if (moved && ev.cancelable) ev.preventDefault();
+    });
+    function end(ev){
+      if (!pointers[ev.pointerId]) return;
+      delete pointers[ev.pointerId];
+      if (moved) suppressClick = true;
+      if (list().length){ begin(); return; }
+      mode = null;
+      if (moved) settleChartView();
+    }
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+    // A drag must not also count as a tap on the bar it ended on.
+    wrap.addEventListener('click', function(ev){
+      if (suppressClick){ suppressClick = false; ev.stopPropagation(); ev.preventDefault(); return; }
+      var group = ev.target.closest && ev.target.closest('.chart-bar-group');
+      if (!group) return;
+      ev.stopPropagation();
+      if (chartActiveBar === group) hideChartTooltip(); else showChartTip(wrap, group);
+    }, true);
+    wrap.addEventListener('pointerover', function(ev){
+      if (mode || ev.pointerType !== 'mouse') return;
+      var group = ev.target.closest && ev.target.closest('.chart-bar-group');
+      if (group && group !== chartActiveBar) showChartTip(wrap, group);
+    });
+    // A finger lifting also counts as leaving, so only a mouse hides it here.
+    wrap.addEventListener('pointerleave', function(ev){ if (ev.pointerType === 'mouse') hideChartTooltip(); });
+    // A trackpad or mouse: sideways scroll moves, a pinch (ctrl + wheel) zooms.
+    wrap.addEventListener('wheel', function(ev){
+      if (wrap.querySelector('.chart-empty')) return;
+      var unit = ev.deltaMode === 1 ? 16 : 1;
+      if (ev.ctrlKey){
+        ev.preventDefault();
+        var f = Math.min(1, Math.max(0, (ev.clientX - plotLeftPx()) / plotPx()));
+        var focus = chartView.back + chartView.span * (1 - f);
+        var span = Math.min(CHART_MAX_SPAN, Math.max(CHART_MIN_SPAN, chartView.span * Math.exp(ev.deltaY * unit * 0.01)));
+        setChartView({ span: span, back: focus - span * (1 - f) });
+      } else if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)){
+        ev.preventDefault();
+        setChartView({ span: chartView.span, back: chartView.back - ev.deltaX * unit / (plotPx() / chartView.span) });
+      } else return;
+      clearTimeout(wrap._wheelEnd);
+      wrap._wheelEnd = setTimeout(function(){ settleChartView(); }, 160);
+    }, { passive: false });
   }
 
   function renderSleepTrend(){
@@ -2250,10 +2479,12 @@
       if (!d) return;
       if (night) d.night += min; else d.nap += min;
     });
+    renderChartHeads();
     renderBars('chart-wrap', {
-      label: 'Night and nap sleep per day, last 14 days',
+      label: 'Night and nap sleep per day',
+      anyEver: state.entries.length > 0,
       days: days.map(function(d){
-        return { key: d.key, date: d.date,
+        return { key: d.key, date: d.date, back: d.back,
           segments: [{ minutes: d.night, cls: 'chart-seg-night' }, { minutes: d.nap, cls: 'chart-seg-nap' }],
           tip: dayLabel(d, todayKey) + ' · Night ' + fmtDur(d.night * 60000) + ' · Naps ' + fmtDur(d.nap * 60000) };
       }),
@@ -2266,18 +2497,23 @@
   function renderSettleTrend(){
     var days = chartDays(), byKey = {}, todayKey = dateKey(new Date());
     var total = settleView() === 'total';
+    var anyEver = false;
     days.forEach(function(d){ d.sum = 0; d.count = 0; byKey[d.key] = d; });
     state.entries.forEach(function(e){
-      var s = settleMinutes(e); var d = byKey[e.date];
-      if (s === null || !d) return;
+      var s = settleMinutes(e);
+      if (s === null) return;
+      anyEver = true;
+      var d = byKey[e.date];
+      if (!d) return;
       d.sum += s; d.count++;
     });
-    el('settle-range').textContent = (total ? 'Daily total' : 'Daily average') + ', last 14 days';
+    renderChartHeads();
     renderBars('settle-wrap', {
-      label: (total ? 'Total' : 'Average') + ' minutes to settle per day, last 14 days',
+      label: (total ? 'Total' : 'Average') + ' minutes to settle per day',
+      anyEver: anyEver,
       days: days.map(function(d){
         var value = d.count ? (total ? d.sum : d.sum / d.count) : 0;
-        return { key: d.key, date: d.date,
+        return { key: d.key, date: d.date, back: d.back,
           segments: [{ minutes: value, cls: 'chart-seg-night' }],
           tip: dayLabel(d, todayKey) + ' · ' + (d.count
             ? (total

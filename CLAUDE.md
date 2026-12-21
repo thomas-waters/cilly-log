@@ -97,6 +97,15 @@ It holds real family records: treat the live data with care.
   under it are today; the section tiles are a way through, kept to one
   truncated line each, and nothing on that screen may be as loud as the clock.
   Put a new figure in the today row or in a tile's line, not in a seventh tile.
+- **The two Sleep page charts share one window.** Sleep trend and Time to
+  settle draw whatever `chartView` says — how many days fit (`span`, 7 to 90)
+  and how far back the right edge is (`back`, 0 is today). A sideways drag or a
+  pinch on either sets it through `setChartView`, so the other follows, and
+  letting go eases it onto whole days (`settleChartView`). `touch-action:
+  pan-y` on `.chart-wrap` keeps vertical scrolling for the page. Date labels
+  thin out with the zoom in `chartLabels`, keyed to the calendar so they do
+  not jump while dragging. Anything new that charts days on that page should
+  read `chartDays()` rather than build its own fortnight.
 - **One path marks him asleep.** `markAsleep` is it, for both the now card and
   the Sleep page card: it saves first so the phone can go down, then opens the
   note form. Acting from home has to `goTo('sleep')` before opening that form,
