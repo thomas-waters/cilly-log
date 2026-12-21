@@ -25,6 +25,16 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.22.0',
+    date: '2026-12-21',
+    title: 'The sleep charts keep the same scale',
+    notes: [
+      'The scale up the side of Sleep trend and Time to settle no longer changes as you scroll or zoom. A bar is the same height wherever it is, so one week can be compared with another by eye.',
+      'The scale is in hours and minutes you can read at a glance: 4h, 8h, 12h on Sleep trend, and 30m, 1h, 1h30 on Time to settle, with a line at each.',
+      'An unusually long evening of settling no longer squashes every other day flat. It runs off the top of the chart with two cuts across it, and its real time is written above it. Tap it for the full detail as before.'
+    ]
+  },
+  {
     version: '1.21.1',
     date: '2026-12-21',
     title: 'The sleep charts no longer get stuck',

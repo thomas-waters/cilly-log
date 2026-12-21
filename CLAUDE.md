@@ -105,7 +105,12 @@ It holds real family records: treat the live data with care.
   pan-y` on `.chart-wrap` keeps vertical scrolling for the page. Date labels
   thin out with the zoom in `chartLabels`, keyed to the calendar so they do
   not jump while dragging. Anything new that charts days on that page should
-  read `chartDays()` rather than build its own fortnight.
+  read `chartDays()` rather than build its own fortnight. The vertical scale
+  is fixed by the whole log, never by the days in view, so heights compare
+  across a scroll: Sleep trend from the longest day, Time to settle from nine
+  days in ten (`niceSettle`), with anything above drawn cut and labelled with
+  its real figure. Ticks are in hours and minutes (`fmtAxisMinutes`). Do not
+  go back to rescaling on scroll.
 - **One path marks him asleep.** `markAsleep` is it, for both the now card and
   the Sleep page card: it saves first so the phone can go down, then opens the
   note form. Acting from home has to `goTo('sleep')` before opening that form,

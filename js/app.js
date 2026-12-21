@@ -2122,7 +2122,7 @@
   var CHART_DAYS = 14;
   var CHART_MIN_SPAN = 7, CHART_MAX_SPAN = 90;
   var CHART_VB_W = 336, CHART_VB_H = 144;
-  var CHART_MARGIN = { top: 14, right: 4, bottom: 28, left: 28 };
+  var CHART_MARGIN = { top: 18, right: 4, bottom: 28, left: 32 };
   var chartActiveBar = null;
   // The Sleep trend and Time to settle charts look at the same stretch of
   // days, so they share one window: how many days fit across (span) and how
@@ -2263,6 +2263,31 @@
       bottom: mon && week % weeks === 0 ? short : '' };
   }
 
+  // The vertical scale is fixed by everything ever logged, not by the days in
+  // view, so a bar is the same height wherever it is scrolled to and two weeks
+  // can be compared by eye. It moves only when the log itself does.
+  //
+  // Ticks are in the units a parent thinks in - 4h, 8h; 30m, 1h, 1h30 - and
+  // there are at most four of them above zero.
+  function chartScale(max, candidates){
+    for (var i = 0; i < candidates.length; i++){
+      if (max % candidates[i] === 0 && max / candidates[i] <= 4) return { max: max, step: candidates[i] };
+    }
+    return { max: max, step: max / 2 };
+  }
+  function fmtAxisMinutes(m){
+    m = Math.round(m);
+    if (m === 0) return '0';
+    if (m < 60) return m + 'm';
+    var h = Math.floor(m / 60), r = m % 60;
+    return r ? h + 'h' + pad(r) : h + 'h';
+  }
+  var SETTLE_STEPS = [15, 20, 30, 45, 60, 90, 120, 180, 240, 360];
+  function niceSettle(m){
+    for (var i = 0; i < SETTLE_STEPS.length; i++){ if (SETTLE_STEPS[i] >= m) return SETTLE_STEPS[i]; }
+    return Math.ceil(m / 60) * 60;
+  }
+
   function renderBars(wrapId, cfg){
     var wrap = el(wrapId);
     bindChartGestures(wrap);
@@ -2287,25 +2312,24 @@
     var slotW = plotW / span;
     var gap = Math.min(4, slotW * 0.25);
     var barW = slotW - gap;
-    // Scale to what is in view, so zooming out to a quiet month still shows
-    // the shape of it.
-    var inView = totals.filter(function(t, i){ var b = days[i].back; return b + 1 > back && b < back + span; });
-    var yMax = cfg.niceMax(Math.max.apply(null, inView.concat([1])));
+    var yMax = cfg.scale.max;
     var todayKey = dateKey(new Date());
     var clipId = 'clip-' + wrapId;
     var parts = [];
     parts.push('<defs><clipPath id="' + clipId + '"><rect x="' + plotL + '" y="0" width="' + plotW + '" height="' + CHART_VB_H + '"></rect></clipPath></defs>');
-    [0, 0.5, 1].forEach(function(frac){
-      var y = CHART_MARGIN.top + plotH * (1 - frac);
-      parts.push('<line class="chart-gridline" x1="' + plotL + '" x2="' + plotR + '" y1="' + y + '" y2="' + y + '"></line>');
-      parts.push('<text class="chart-axis-label" x="' + (plotL - 5) + '" y="' + (y + 2.5) + '" text-anchor="end">' + cfg.yLabel(yMax * frac) + '</text>');
-    });
+    for (var tick = 0; tick <= yMax + 0.001; tick += cfg.scale.step){
+      var ty = plotB - (tick / yMax) * plotH;
+      parts.push('<line class="chart-gridline' + (tick === 0 ? ' is-base' : '') + '" x1="' + plotL + '" x2="' + plotR + '" y1="' + ty + '" y2="' + ty + '"></line>');
+      parts.push('<text class="chart-axis-label" x="' + (plotL - 5) + '" y="' + (ty + 3) + '" text-anchor="end">' + fmtAxisMinutes(tick) + '</text>');
+    }
     var body = [];
     days.forEach(function(d, i){
       var slotX = plotR - (d.back - back + 1) * slotW;
       var x = slotX + gap / 2;
-      // A faint line before each Monday marks the weeks.
-      if (d.date.getDay() === 1){
+      // A faint line before each Monday marks the weeks; zoomed far out, only
+      // the Mondays that carry a date get one, or the lines crowd the bars.
+      var lab = chartLabels(d, slotW);
+      if (d.date.getDay() === 1 && (slotW >= 9 || lab.bottom)){
         body.push('<line class="chart-weekline" x1="' + slotX + '" x2="' + slotX + '" y1="' + CHART_MARGIN.top + '" y2="' + (plotB + 3) + '"></line>');
       }
       var segs = d.segments.filter(function(s){ return s.minutes > 0; });
@@ -2314,20 +2338,36 @@
         inner = '<path class="chart-bar is-zero" d="' + rectPath(x, plotB - 1.5, barW, 1.5) + '"></path>';
       } else {
         var yCursor = plotB;
+        var over = totals[i] > yMax;
         segs.forEach(function(s, si){
           var h = Math.max(slotW < 6 ? 1.5 : 3, (Math.min(s.minutes, yMax) / yMax) * plotH);
           var segGap = si === 0 ? 0 : (slotW < 6 ? 1 : 2);
           var yTop = Math.max(CHART_MARGIN.top, yCursor - segGap - h);
           h = yCursor - segGap - yTop;
+          if (h <= 0) return;
           var isTop = si === segs.length - 1;
-          inner += '<path class="' + s.cls + '" d="' + (isTop ? roundedTopRectPath(x, yTop, barW, h, Math.min(4, barW / 2, h / 2)) : rectPath(x, yTop, barW, h)) + '"></path>';
+          // A bar past the top of the scale is cut square, not rounded, so it
+          // does not look like it finished there.
+          inner += '<path class="' + s.cls + '" d="' + (isTop && !over ? roundedTopRectPath(x, yTop, barW, h, Math.min(4, barW / 2, h / 2)) : rectPath(x, yTop, barW, h)) + '"></path>';
           yCursor = yTop;
         });
+        if (over){
+          // A day off the top of the scale: a break across the bar says it
+          // carries on, and its real figure sits above it where there is room
+          // (the tooltip has it always). One long evening no longer squashes
+          // every other day flat.
+          var by = CHART_MARGIN.top + 5;
+          inner += '<path class="chart-break" d="M' + (x - 1) + ',' + (by + 2) + ' L' + (x + barW + 1) + ',' + (by - 1) + '"></path>';
+          inner += '<path class="chart-break" d="M' + (x - 1) + ',' + (by + 5) + ' L' + (x + barW + 1) + ',' + (by + 2) + '"></path>';
+          var overLabel = fmtAxisMinutes(totals[i]);
+          if (slotW >= overLabel.length * 4.6 + 2){
+            inner += '<text class="chart-over-label" x="' + (x + barW / 2) + '" y="' + (CHART_MARGIN.top - 4) + '" text-anchor="middle">' + overLabel + '</text>';
+          }
+        }
       }
       // The hit area is the whole slot, full height, so a thin bar is still
       // easy to tap.
       body.push('<g class="chart-bar-group" data-i="' + i + '"><rect class="chart-hit" x="' + slotX + '" y="' + CHART_MARGIN.top + '" width="' + slotW + '" height="' + plotH + '"></rect>' + inner + '</g>');
-      var lab = chartLabels(d, slotW);
       var cls = 'chart-day-label' + (d.key === todayKey ? ' is-today' : '');
       var cx = x + barW / 2;
       if (lab.top) body.push('<text class="' + cls + '" x="' + cx + '" y="' + (plotB + 11) + '" text-anchor="middle">' + lab.top + '</text>');
@@ -2491,8 +2531,16 @@
       if (!d) return;
       if (night) d.night += min; else d.nap += min;
     });
+    // Every day ever logged, for the scale.
+    var all = {};
+    state.entries.forEach(function(e){
+      var k = isNight(e) ? nightKey(e) : e.date;
+      all[k] = (all[k] || 0) + (entryEnd(e) - entryStart(e)) / 60000;
+    });
+    var most = Math.max.apply(null, Object.keys(all).map(function(k){ return all[k]; }).concat([12 * 60]));
     renderChartHeads();
     renderBars('chart-wrap', {
+      scale: chartScale(niceCeilHours(most) * 60, [60, 120, 180, 240, 300, 360]),
       label: 'Night and nap sleep per day',
       anyEver: state.entries.length > 0,
       days: days.map(function(d){
@@ -2500,8 +2548,6 @@
           segments: [{ minutes: d.night, cls: 'chart-seg-night' }, { minutes: d.nap, cls: 'chart-seg-nap' }],
           tip: dayLabel(d, todayKey) + ' · Night ' + fmtDur(d.night * 60000) + ' · Naps ' + fmtDur(d.nap * 60000) };
       }),
-      niceMax: function(m){ return niceCeilHours(m) * 60; },
-      yLabel: function(m){ return (Math.round(m / 6) / 10) + 'h'; },
       empty: 'Log a few sleeps to see your trend here.'
     });
   }
@@ -2509,20 +2555,32 @@
   function renderSettleTrend(){
     var days = chartDays(), byKey = {}, todayKey = dateKey(new Date());
     var total = settleView() === 'total';
-    var anyEver = false;
+    var anyEver = false, all = {};
     days.forEach(function(d){ d.sum = 0; d.count = 0; byKey[d.key] = d; });
     state.entries.forEach(function(e){
       var s = settleMinutes(e);
       if (s === null) return;
       anyEver = true;
+      var a = all[e.date] = all[e.date] || { sum: 0, count: 0 };
+      a.sum += s; a.count++;
       var d = byKey[e.date];
       if (!d) return;
       d.sum += s; d.count++;
     });
+    // Settling has the odd very long evening. Scaling to that would flatten
+    // every ordinary day, so the scale is set by nine days in ten and the rest
+    // run off the top with their figure written on - unless the longest is
+    // only a little over, when it simply fits.
+    var values = Object.keys(all).map(function(k){ var a = all[k]; return total ? a.sum : a.sum / a.count; }).sort(function(a, b){ return a - b; });
+    var top = values.length ? values[values.length - 1] : 0;
+    var usual = values.length ? values[Math.min(values.length - 1, Math.floor(values.length * 0.9))] : 0;
+    var cap = niceSettle(Math.max(15, usual));
+    if (top <= cap * 1.25) cap = niceSettle(Math.max(15, top));
     renderChartHeads();
     renderBars('settle-wrap', {
       label: (total ? 'Total' : 'Average') + ' minutes to settle per day',
       anyEver: anyEver,
+      scale: chartScale(cap, [5, 10, 15, 20, 30, 60, 120]),
       days: days.map(function(d){
         var value = d.count ? (total ? d.sum : d.sum / d.count) : 0;
         return { key: d.key, date: d.date, back: d.back,
@@ -2533,8 +2591,6 @@
               : Math.round(value) + 'm to settle on average (' + plural(d.count, 'sleep') + ')')
             : 'No put-down times logged') };
       }),
-      niceMax: function(m){ var steps = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360]; for (var i = 0; i < steps.length; i++){ if (steps[i] >= m) return steps[i]; } return Math.ceil(m); },
-      yLabel: function(m){ return Math.round(m) + 'm'; },
       empty: 'Add a “put down at” time to a sleep to start tracking settling.'
     });
   }
