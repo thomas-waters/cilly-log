@@ -25,6 +25,14 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.22.2',
+    date: '2026-12-22',
+    title: 'Nothing you will notice',
+    notes: [
+      'The app now always uses the same version of the database library, instead of whatever its makers released last. A change on their side can no longer quietly bring back the \u201cCouldn\u2019t load the log\u201d problem.'
+    ]
+  },
+  {
     version: '1.22.1',
     date: '2026-12-22',
     title: 'No more \u201cCouldn\u2019t load the log\u201d on opening',

@@ -297,7 +297,10 @@ trips them never reaches the live site. Run them locally before committing.
 ## Style
 
 - Keep the code plain and dependency-free; the only external script is the
-  Supabase client from jsDelivr.
+  Supabase client from jsDelivr, pinned to an exact version in `index.html`.
+  `js/store.js` clears the client's cached refresh failure
+  (`forgetFailedRefresh`) and retries PGRST303 "JWT issued at future"
+  itself, so an upgrade is a deliberate release, tried on staging first.
 - Tokens on `:root` define the palette; each section (`.view-sleep`,
   `.view-milk`, `.view-solids`) overrides `--accent`. Both light and dark
   themes must keep working.
