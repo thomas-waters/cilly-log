@@ -104,7 +104,36 @@
     // up on its own, so the whole load would wait for good. Give every request
     // a limit; running out counts as a network failure and is retried.
     var REQUEST_LIMIT_MS = 15000;
+    // Just after the app renews its sign-in on opening, the database can
+    // turn the new token away with PGRST303, "JWT issued at future": the
+    // sign-in server's clock is a little ahead of the database's, so by the
+    // database's reckoning the token has not been issued yet. A second or two
+    // later it is accepted. That was the "Couldn't load the log" on opening,
+    // so wait and send the same request again rather than report a failure.
+    var EARLY_TOKEN_WAITS_MS = [1000, 2000, 4000];
+    function isEarlyToken(res){
+      if (res.status !== 401) return Promise.resolve(false);
+      return res.clone().json()
+        .then(function(body){ return !!body && body.code === 'PGRST303'; })
+        .catch(function(){ return false; });
+    }
     function fetchWithLimit(input, init){
+      var url = input && input.url ? input.url : String(input);
+      if (url.indexOf('/rest/v1/') < 0) return fetchOnce(input, init);
+      var attempt = 0;
+      function send(){
+        return fetchOnce(input, init).then(function(res){
+          if (attempt >= EARLY_TOKEN_WAITS_MS.length) return res;
+          return isEarlyToken(res).then(function(early){
+            if (!early) return res;
+            var wait = EARLY_TOKEN_WAITS_MS[attempt++];
+            return new Promise(function(r){ setTimeout(r, wait); }).then(send);
+          });
+        });
+      }
+      return send();
+    }
+    function fetchOnce(input, init){
       if (typeof AbortController === 'undefined') return fetch(input, init);
       init = init || {};
       var controller = new AbortController();

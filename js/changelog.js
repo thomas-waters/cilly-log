@@ -25,6 +25,15 @@
  */
 window.CILLY_CHANGELOG = [
   {
+    version: '1.22.1',
+    date: '2026-12-22',
+    title: 'No more \u201cCouldn\u2019t load the log\u201d on opening',
+    notes: [
+      'Opening the app after a while could show \u201cCouldn\u2019t load the log\u201d and an empty home screen until you pressed refresh. It was never your connection: the database briefly turned away the phone\u2019s freshly renewed sign-in because its clock runs a second or two behind the sign-in server\u2019s. The app now waits a moment and asks again, so the log simply loads.',
+      'If the notice ever does come back, the small line under it still says why.'
+    ]
+  },
+  {
     version: '1.22.0',
     date: '2026-12-21',
     title: 'The sleep charts keep the same scale',
